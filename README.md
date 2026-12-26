@@ -2,9 +2,18 @@
 
 [Instalar no VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=caonUlisses.freemarker-plus-plus) · `caonUlisses.freemarker-plus-plus`
 
-Extensão para VS Code com suporte de primeira classe a templates FreeMarker em projetos Spring Boot. Oferece destaque de sintaxe, Emmet, autocomplete de diretivas/built-ins/macros e integração estática com controllers Spring para completar o modelo das views.
+Extensão para VS Code com suporte de primeira classe a templates FreeMarker em projetos Spring Boot. Oferece destaque de sintaxe, Emmet, autocomplete de diretivas, built-ins, macros e attributes do `Model`, além de **Go to definition** e integração estática com controllers Spring.
 
 Funciona também em projetos que usam FreeMarker sem Spring.
+
+## Instalação
+
+- Pelo Marketplace: [caonUlisses.freemarker-plus-plus](https://marketplace.visualstudio.com/items?itemName=caonUlisses.freemarker-plus-plus)
+- Ou pela linha de comando:
+
+```bash
+code --install-extension caonUlisses.freemarker-plus-plus
+```
 
 ## Recursos
 

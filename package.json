@@ -1,13 +1,18 @@
 {
   "name": "freemarker-plus-plus",
   "displayName": "FreeMarker++",
-  "description": "FreeMarker para Spring Boot: destaque de sintaxe, Emmet, autocomplete de macros/imports e modelo de controllers.",
+  "description": "FreeMarker para Spring Boot: destaque de sintaxe (tags e colchetes), Emmet, autocomplete de macros e attributes do Model, e go to definition.",
   "version": "0.1.0",
   "publisher": "caonUlisses",
   "author": {
     "name": "Ulisses Caon"
   },
   "homepage": "https://marketplace.visualstudio.com/items?itemName=caonUlisses.freemarker-plus-plus",
+  "icon": "images/icon.png",
+  "galleryBanner": {
+    "color": "#020F26",
+    "theme": "dark"
+  },
   "license": "MIT",
   "engines": {
     "vscode": "^1.90.0",
@@ -23,7 +28,10 @@
     "ftl",
     "spring",
     "spring boot",
-    "template"
+    "template",
+    "emmet",
+    "intellisense",
+    "go to definition"
   ],
   "main": "./dist/extension.js",
   "activationEvents": [

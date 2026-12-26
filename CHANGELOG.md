@@ -14,3 +14,4 @@ Primeira versão.
 - Completion de propriedades Java com inferência de tipos genéricos e variáveis de loop.
 - Go to definition para chamadas de macro (`<@alias.macro>`, `[@alias.macro]`, tags de fechamento e chamadas locais), argumentos nomeados, funções em expressões, aliases de namespace e caminhos de `#import`/`#include`.
 - Configurações `freemarkerPlus.spring.enabled`, `freemarkerPlus.spring.extraModelAttributes` e `freemarkerPlus.additionalTemplateRoots`.
+- Identidade de publicação `caonUlisses.freemarker-plus-plus`, ícone próprio (128×128) e banner escuro alinhado à identidade visual.

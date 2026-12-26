@@ -13,3 +13,4 @@ package-lock.json
 **/*.ts
 .gitignore
 *.vsix
+logo.png
