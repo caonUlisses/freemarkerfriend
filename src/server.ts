@@ -1,0 +1,330 @@
+import * as path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import {
+  CompletionItem,
+  CompletionItemKind,
+  CompletionList,
+  DidChangeConfigurationParams,
+  DidChangeWatchedFilesNotification,
+  FileChangeType,
+  InitializeParams,
+  InitializeResult,
+  InsertTextFormat,
+  Position,
+  TextDocumentSyncKind,
+  TextDocuments,
+  createConnection,
+  ProposedFeatures
+} from 'vscode-languageserver/node';
+import { TextDocument } from 'vscode-languageserver-textdocument';
+import {
+  ClientSettings,
+  DEFAULT_CLIENT_SETTINGS,
+  InitializationOptions
+} from './protocol';
+import { getCompletions, CompletionKind, CompletionCandidate } from './core/completion';
+import { getDefinitions, OffsetRange } from './core/definitions';
+import { WorkspaceIndex, isInside } from './server/workspace';
+
+const connection = createConnection(ProposedFeatures.all);
+const documents = new TextDocuments(TextDocument);
+
+let workspaces: WorkspaceIndex[] = [];
+let clientSettings: ClientSettings = { ...DEFAULT_CLIENT_SETTINGS };
+let watchedFilesRegistered = false;
+
+const COMPLETION_KIND: Record<CompletionKind, CompletionItemKind> = {
+  directive: CompletionItemKind.Keyword,
+  function: CompletionItemKind.Function,
+  variable: CompletionItemKind.Variable,
+  property: CompletionItemKind.Property,
+  module: CompletionItemKind.Module,
+  file: CompletionItemKind.File,
+  keyword: CompletionItemKind.Keyword,
+  snippet: CompletionItemKind.Snippet,
+  constant: CompletionItemKind.Constant
+};
+
+function sanitizeSettings(raw: unknown): ClientSettings {
+  const value = (raw && typeof raw === 'object' ? raw : {}) as Partial<ClientSettings>;
+  const extra = Array.isArray(value.extraModelAttributes)
+    ? value.extraModelAttributes.filter(e => e && typeof e.name === 'string' && e.name.trim())
+    : [];
+  const roots = Array.isArray(value.additionalTemplateRoots)
+    ? value.additionalTemplateRoots.filter(r => typeof r === 'string' && r.trim())
+    : [];
+  return {
+    springEnabled: value.springEnabled !== false,
+    extraModelAttributes: extra,
+    additionalTemplateRoots: roots
+  };
+}
+
+function uriToPath(uri: string): string | undefined {
+  try {
+    if (!uri.startsWith('file:')) return undefined;
+    return path.resolve(fileURLToPath(uri));
+  } catch {
+    return undefined;
+  }
+}
+
+function workspaceForPath(filePath: string): WorkspaceIndex | undefined {
+  const abs = path.resolve(filePath);
+  let best: WorkspaceIndex | undefined;
+  for (const ws of workspaces) {
+    if (isInside(ws.root, abs) && (!best || ws.root.length > best.root.length)) best = ws;
+  }
+  return best;
+}
+
+function ensureWorkspaceForPath(filePath: string): WorkspaceIndex {
+  const existing = workspaceForPath(filePath);
+  if (existing) return existing;
+  const root = path.dirname(path.resolve(filePath));
+  const ws = new WorkspaceIndex(root, clientSettings);
+  workspaces.push(ws);
+  return ws;
+}
+
+function createWorkspaces(roots: string[]): void {
+  const seen = new Set<string>();
+  workspaces = [];
+  for (const root of roots) {
+    const abs = path.resolve(root);
+    if (seen.has(abs)) continue;
+    seen.add(abs);
+    try {
+      workspaces.push(new WorkspaceIndex(abs, clientSettings));
+    } catch (error) {
+      connection.console.error(`FreeMarker++: falha ao indexar ${abs}: ${String(error)}`);
+    }
+  }
+}
+
+function isInWorkspaceTemplates(ws: WorkspaceIndex, filePath: string): boolean {
+  return isInside(ws.root, filePath) ||
+    ws.templateRoots.some(root => isInside(root, filePath)) ||
+    ws.repository.templates.has(filePath);
+}
+
+/**
+ * Atualiza o índice com o conteúdo atual (inclusive não salvo) de todos os
+ * templates abertos pertencentes ao workspace. Necessário para que
+ * definições e imports apontem para posições corretas durante a edição.
+ */
+function refreshOpenDocuments(ws: WorkspaceIndex): void {
+  for (const doc of documents.all()) {
+    if (doc.languageId !== 'ftl') continue;
+    const filePath = uriToPath(doc.uri);
+    if (!filePath || !isInWorkspaceTemplates(ws, filePath)) continue;
+    ws.updateTemplateText(filePath, doc.getText());
+  }
+}
+
+function offsetAt(text: string, position: Position): number {
+  const lines = text.split('\n');
+  const line = Math.max(0, Math.min(position.line, lines.length - 1));
+  let offset = 0;
+  for (let i = 0; i < line; i++) offset += lines[i].length + 1;
+  return offset + Math.max(0, Math.min(position.character, lines[line]?.length ?? 0));
+}
+
+function rangeAt(text: string, range: OffsetRange) {
+  return {
+    start: positionAt(text, range.start),
+    end: positionAt(text, range.end)
+  };
+}
+
+function positionAt(text: string, offset: number): Position {
+  const bounded = Math.max(0, Math.min(offset, text.length));
+  let line = 0;
+  let lastLineStart = 0;
+  for (let i = 0; i < bounded; i++) {
+    if (text.charCodeAt(i) === 10) {
+      line++;
+      lastLineStart = i + 1;
+    }
+  }
+  return { line, character: bounded - lastLineStart };
+}
+
+function toCompletionItem(text: string, candidate: CompletionCandidate): CompletionItem {
+  return {
+    label: candidate.label,
+    kind: COMPLETION_KIND[candidate.kind],
+    detail: candidate.detail,
+    documentation: candidate.documentation ? { kind: 'markdown', value: candidate.documentation } : undefined,
+    sortText: candidate.sortText,
+    filterText: candidate.filterText,
+    textEdit: {
+      range: {
+        start: positionAt(text, candidate.replaceStart),
+        end: positionAt(text, candidate.replaceEnd)
+      },
+      newText: candidate.insertText
+    },
+    insertTextFormat: candidate.insertTextFormat === 'snippet' ? InsertTextFormat.Snippet : InsertTextFormat.PlainText
+  };
+}
+
+connection.onInitialize((params: InitializeParams): InitializeResult => {
+  const init = (params.initializationOptions ?? {}) as InitializationOptions;
+  clientSettings = sanitizeSettings(init.settings ?? (params.initializationOptions as any)?.freemarkerPlus);
+
+  const roots: string[] = [];
+  if (params.workspaceFolders?.length) {
+    for (const folder of params.workspaceFolders) {
+      const p = uriToPath(folder.uri);
+      if (p) roots.push(p);
+    }
+  } else if (params.rootUri) {
+    const p = uriToPath(params.rootUri);
+    if (p) roots.push(p);
+  } else if (params.rootPath) {
+    roots.push(path.resolve(params.rootPath));
+  }
+  if (roots.length) createWorkspaces(roots);
+
+  return {
+    capabilities: {
+      textDocumentSync: TextDocumentSyncKind.Incremental,
+      completionProvider: {
+        resolveProvider: false,
+        triggerCharacters: ['<', '>', '[', ']', '#', '@', '?', '.', '=', '"', "'", '$', '{', '(', ',', ' ', ':']
+      },
+      definitionProvider: true,
+      workspace: {
+        workspaceFolders: {
+          supported: true,
+          changeNotifications: true
+        }
+      }
+    }
+  };
+});
+
+connection.onInitialized(() => {
+  if (watchedFilesRegistered) return;
+  watchedFilesRegistered = true;
+  const registration = connection.client.register(DidChangeWatchedFilesNotification.type, {
+    watchers: [
+      { globPattern: '**/*.{ftl,ftlh,ftlx}' },
+      { globPattern: '**/*.java' },
+      { globPattern: '**/application*.{properties,yml,yaml}' },
+      { globPattern: '**/{pom.xml,build.gradle,build.gradle.kts,settings.gradle,settings.gradle.kts}' },
+      { globPattern: '**/libs.versions.toml' }
+    ]
+  });
+  Promise.resolve(registration).catch(error => {
+    connection.console.warn(`FreeMarker++: não foi possível registrar watchers: ${String(error)}`);
+  });
+});
+
+connection.onCompletion((params): CompletionList => {
+  const doc = documents.get(params.textDocument.uri);
+  const filePath = uriToPath(params.textDocument.uri);
+  if (!doc || !filePath) return { isIncomplete: false, items: [] };
+  const ws = workspaceForPath(filePath) ?? ensureWorkspaceForPath(filePath);
+  const text = doc.getText();
+  refreshOpenDocuments(ws);
+  ws.updateTemplateText(filePath, text);
+  const offset = offsetAt(text, params.position);
+
+  const candidates = getCompletions(text, offset, filePath, {
+    repository: ws.repository,
+    javaTypes: ws.javaTypes,
+    modelAttributesForTemplate: p => ws.getModelAttributes(p),
+    springGlobals: p => ws.getSpringGlobals(p)
+  });
+
+  return {
+    isIncomplete: false,
+    items: candidates.map(candidate => toCompletionItem(text, candidate))
+  };
+});
+
+connection.onDefinition((params) => {
+  const doc = documents.get(params.textDocument.uri);
+  const filePath = uriToPath(params.textDocument.uri);
+  if (!doc || !filePath) return null;
+  const ws = workspaceForPath(filePath) ?? ensureWorkspaceForPath(filePath);
+  const text = doc.getText();
+  refreshOpenDocuments(ws);
+  ws.updateTemplateText(filePath, text);
+
+  const definition = getDefinitions(text, offsetAt(text, params.position), filePath, {
+    repository: ws.repository
+  });
+  if (!definition) return null;
+
+  const targetText = ws.repository.getText(definition.filePath);
+  if (targetText === undefined) return null;
+  return [{
+    originSelectionRange: rangeAt(text, definition.originSelectionRange),
+    targetUri: pathToFileURL(definition.filePath).href,
+    targetRange: rangeAt(targetText, definition.targetRange),
+    targetSelectionRange: rangeAt(targetText, definition.targetSelectionRange)
+  }];
+});
+
+connection.onDidChangeWatchedFiles(params => {
+  const touched = new Set<WorkspaceIndex>();
+  for (const change of params.changes) {
+    const filePath = uriToPath(change.uri);
+    if (!filePath) continue;
+    const ws = workspaceForPath(filePath);
+    if (!ws) continue;
+    const type = change.type === FileChangeType.Created ? 'created'
+      : change.type === FileChangeType.Deleted ? 'deleted' : 'changed';
+    ws.handleFileEvent(filePath, type);
+    touched.add(ws);
+  }
+  for (const ws of touched) refreshOpenDocuments(ws);
+});
+
+connection.onDidChangeConfiguration((params: DidChangeConfigurationParams) => {
+  const raw = (params.settings as any)?.freemarkerPlus ?? params.settings;
+  clientSettings = sanitizeSettings(raw);
+  const roots = workspaces.map(ws => ws.root);
+  createWorkspaces(roots);
+  for (const ws of workspaces) refreshOpenDocuments(ws);
+});
+
+try {
+  connection.workspace.onDidChangeWorkspaceFolders(params => {
+  const removed = new Set<string>();
+  for (const folder of params.removed) {
+    const p = uriToPath(folder.uri);
+    if (p) removed.add(path.resolve(p));
+  }
+  workspaces = workspaces.filter(ws => !removed.has(ws.root));
+  for (const folder of params.added) {
+    const p = uriToPath(folder.uri);
+    if (!p) continue;
+    const abs = path.resolve(p);
+    if (workspaces.some(ws => ws.root === abs)) continue;
+    try {
+      workspaces.push(new WorkspaceIndex(abs, clientSettings));
+    } catch (error) {
+      connection.console.error(`FreeMarker++: falha ao indexar ${abs}: ${String(error)}`);
+    }
+  }
+});
+} catch {
+  // Clientes sem suporte a workspace/didChangeWorkspaceFolders.
+}
+
+documents.onDidClose(event => {
+  const filePath = uriToPath(event.document.uri);
+  if (!filePath) return;
+  const ws = workspaceForPath(filePath);
+  if (!ws) return;
+  // Ao fechar sem salvar, o índice volta a refletir o conteúdo do disco.
+  ws.handleFileEvent(filePath, 'changed');
+});
+
+documents.listen(connection);
+connection.listen();
+

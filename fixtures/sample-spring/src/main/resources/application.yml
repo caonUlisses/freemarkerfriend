@@ -1,0 +1,7 @@
+spring:
+  application:
+    name: freemarker-plus-sample
+  freemarker:
+    suffix: .ftl
+    template-loader-path: classpath:/templates/
+    expose-spring-macro-helpers: true

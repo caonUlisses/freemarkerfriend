@@ -1,0 +1,144 @@
+{
+  "name": "freemarker-plus-plus",
+  "displayName": "FreeMarker++",
+  "description": "FreeMarker para Spring Boot: destaque de sintaxe, Emmet, autocomplete de macros/imports e modelo de controllers.",
+  "version": "0.1.0",
+  "publisher": "caonUlisses",
+  "author": {
+    "name": "Ulisses Caon"
+  },
+  "homepage": "https://marketplace.visualstudio.com/items?itemName=caonUlisses.freemarker-plus-plus",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0",
+    "node": ">=20"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets",
+    "Other"
+  ],
+  "keywords": [
+    "freemarker",
+    "ftl",
+    "spring",
+    "spring boot",
+    "template"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:ftl"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "ftl",
+        "aliases": [
+          "FreeMarker",
+          "freemarker",
+          "ftl"
+        ],
+        "extensions": [
+          ".ftl",
+          ".ftlh",
+          ".ftlx"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "ftl",
+        "scopeName": "text.html.ftl",
+        "path": "./syntaxes/freemarker.tmLanguage.json"
+      },
+      {
+        "scopeName": "source.ftl.injection",
+        "path": "./syntaxes/freemarker.injection.tmLanguage.json",
+        "injectTo": [
+          "text.html.ftl"
+        ]
+      }
+    ],
+    "configurationDefaults": {
+      "emmet.includeLanguages": {
+        "ftl": "html"
+      }
+    },
+    "configuration": {
+      "title": "FreeMarker++",
+      "properties": {
+        "freemarkerPlus.spring.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Ativa a integração estática com projetos Spring Boot (controllers, modelo e configuração)."
+        },
+        "freemarkerPlus.spring.extraModelAttributes": {
+          "type": "array",
+          "default": [],
+          "description": "Attributes adicionais oferecidos em templates Spring quando não podem ser inferidos do código.",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "views": {
+                "type": "string",
+                "default": "**/*",
+                "description": "Glob relativo ao template, por exemplo users/** ou **/*."
+              },
+              "name": {
+                "type": "string",
+                "description": "Nome da variável no template."
+              },
+              "type": {
+                "type": "string",
+                "description": "Tipo Java opcional, por exemplo com.example.User."
+              }
+            }
+          }
+        },
+        "freemarkerPlus.additionalTemplateRoots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Diretórios extras usados para resolver imports absolutos de templates."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "freemarkerPlus.enableEmmet",
+        "title": "FreeMarker++: Ativar Emmet para templates FTL"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && vitest run",
+    "test:unit": "vitest run",
+    "test:integration": "node scripts/integration-test.mjs",
+    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1",
+    "vscode-languageserver": "^9.0.1",
+    "vscode-languageserver-textdocument": "^1.0.16",
+    "yaml": "^2.5.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^3.2.0",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.7.0",
+    "vitest": "^2.1.0",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.4.1"
+  }
+}

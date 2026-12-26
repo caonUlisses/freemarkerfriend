@@ -1,0 +1,255 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { spawn, ChildProcess } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import {
+  MessageConnection,
+  StreamMessageReader,
+  StreamMessageWriter,
+  createMessageConnection
+} from 'vscode-jsonrpc/node';
+import { ClientSettings, DEFAULT_CLIENT_SETTINGS } from '../src/protocol';
+
+let root: string;
+let proc: ChildProcess;
+let connection: MessageConnection;
+
+function write(rel: string, content: string): string {
+  const file = path.join(root, rel);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content, 'utf8');
+  return file;
+}
+
+function positionOf(text: string, marker: string, occurrence = -1) {
+  let at = -1;
+  if (occurrence === -1) at = text.lastIndexOf(marker);
+  else {
+    let from = 0;
+    for (let i = 0; i <= occurrence; i++) {
+      at = text.indexOf(marker, from);
+      from = at + 1;
+    }
+  }
+  if (at === -1) throw new Error(`marker ${marker} not found`);
+  const offset = at + marker.length;
+  const before = text.slice(0, offset);
+  const lines = before.split('\n');
+  return { line: lines.length - 1, character: lines[lines.length - 1].length };
+}
+
+async function startServer(settings: ClientSettings = DEFAULT_CLIENT_SETTINGS) {
+  proc = spawn(process.execPath, [path.join(process.cwd(), 'dist/server.js'), '--stdio'], {
+    stdio: ['pipe', 'pipe', 'pipe']
+  });
+  connection = createMessageConnection(
+    new StreamMessageReader(proc.stdout!),
+    new StreamMessageWriter(proc.stdin!)
+  );
+  connection.onRequest('client/registerCapability', () => null);
+  connection.listen();
+  const rootUri = pathToFileURL(root).href;
+  await connection.sendRequest('initialize', {
+    processId: null,
+    rootUri,
+    capabilities: { workspace: { workspaceFolders: true } },
+    workspaceFolders: [{ uri: rootUri, name: 'fixture' }],
+    initializationOptions: { settings }
+  });
+  await connection.sendNotification('initialized', {});
+}
+
+async function openAndComplete(file: string, marker: string, occurrence = -1) {
+  const text = fs.readFileSync(file, 'utf8');
+  const uri = pathToFileURL(file).href;
+  await connection.sendNotification('textDocument/didOpen', {
+    textDocument: { uri, languageId: 'ftl', version: 1, text }
+  });
+  const result: any = await connection.sendRequest('textDocument/completion', {
+    textDocument: { uri },
+    position: positionOf(text, marker, occurrence)
+  });
+  return result.items as any[];
+}
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'ftlplus-lsp-'));
+});
+
+afterEach(async () => {
+  try {
+    await connection?.sendRequest('shutdown');
+    await connection?.sendNotification('exit');
+  } catch {
+    // ignora
+  }
+  connection?.dispose();
+  proc?.kill();
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+describe('LSP server (stdio)', () => {
+  it('returns Spring-aware completions with text edits and snippets', async () => {
+    write('pom.xml', `<project><dependencies><dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-freemarker</artifactId></dependency></dependencies></project>`);
+    write('src/main/java/com/example/web/UsersController.java', `package com.example.web;
+import com.example.model.User;
+import java.util.List;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+@Controller
+public class UsersController {
+  @GetMapping("/users")
+  public String list(Model model) {
+    List<User> users = service.findAll();
+    model.addAttribute("users", users);
+    return "users/list";
+  }
+}`);
+    write('src/main/java/com/example/model/User.java', `package com.example.model;
+public class User {
+  private String name;
+  public String getName() { return name; }
+}`);
+    const file = write('src/main/resources/templates/users/list.ftl',
+      `<#import "../fragments/ui.ftl" as ui>
+<#list users as user>
+  \${user.}
+  <@ui.
+</#list>
+<#if user.name??>
+  \${user.na}
+</#if>
+<#if >`);
+    write('src/main/resources/templates/fragments/ui.ftl', `<#macro button label><#nested></#macro>`);
+
+    await startServer();
+
+    const props = await openAndComplete(file, '${user.');
+    expect(props.map(i => i.label)).toContain('name');
+    const nameItem = props.find(i => i.label === 'name');
+    expect(nameItem.kind).toBe(10); // Property
+    expect(nameItem.textEdit.range).toBeDefined();
+
+    const macro = await openAndComplete(file, '<@ui.');
+    expect(macro.map(i => i.label)).toEqual(['button']);
+    expect(macro[0].insertTextFormat).toBe(2); // Snippet
+    expect(macro[0].textEdit.newText).toContain('</@ui.button>');
+
+    const varItem = await openAndComplete(file, '${user.na');
+    expect(varItem.map(i => i.label)).toContain('name');
+
+    const args = await openAndComplete(file, '<#if ');
+    expect(args.map(i => i.label)).toContain('users');
+  });
+
+  it('completes directives and import paths in square syntax via ftl header', async () => {
+    write('src/main/resources/templates/fragments/ui.ftl', '[#ftl]\n[#macro button label]x[/#macro]\n[#function fmt v][=v][/#function]');
+    const file = write('src/main/resources/templates/page.ftlh', `[#ftl]
+[#import "fragments/ui.ftl" as ui]
+[@ui.]
+[#i]
+\${ui.}`);
+    await startServer();
+    const macro = await openAndComplete(file, '[@ui.');
+    expect(macro.map(i => i.label)).toEqual(['button']);
+    expect(macro[0].textEdit.newText).toContain('/]');
+    const directives = await openAndComplete(file, '[#i');
+    expect(directives.map(i => i.label)).toContain('if');
+    expect(directives.find(i => i.label === 'if').textEdit.newText).toContain('[/#if]');
+    const fn = await openAndComplete(file, '${ui.');
+    expect(fn.map(i => i.label)).toEqual(['fmt']);
+  });
+
+  it('applies updated settings sent via workspace/didChangeConfiguration', async () => {
+    const file = write('src/main/resources/templates/page.ftl', '<h1>${}</h1>');
+    await startServer();
+    let items = await openAndComplete(file, '${');
+    expect(items.map(i => i.label)).not.toContain('injectedByConfig');
+
+    await connection.sendNotification('workspace/didChangeConfiguration', {
+      settings: {
+        freemarkerPlus: {
+          springEnabled: true,
+          extraModelAttributes: [{ views: '**/*', name: 'injectedByConfig' }],
+          additionalTemplateRoots: []
+        }
+      }
+    });
+
+    let found = false;
+    for (let i = 0; i < 20 && !found; i++) {
+      items = await openAndComplete(file, '${');
+      found = items.some(item => item.label === 'injectedByConfig');
+      if (!found) await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    expect(found).toBe(true);
+  });
+
+  it('returns definition links for macros, aliases and import paths', async () => {
+    write('src/main/resources/templates/components/components.ftl',
+      `<#macro form action title>\n  <#nested>\n</#macro>\n<#macro formField fieldName>\n  <input>\n</#macro>`);
+    const layout = write('src/main/resources/templates/layout/signup.ftl', `<#macro application title>\n  <#nested>\n</#macro>`);
+    const page = write('src/main/resources/templates/company/signup.ftl',
+      `<#import "../layout/signup.ftl" as layout>\n<#import "../components/components.ftl" as components>\n<@components.form action="company" title="X">\n  <@components.formField fieldName="taxId"/>\n</@components.form>`);
+    await startServer();
+
+    const text = fs.readFileSync(page, 'utf8');
+    const uri = pathToFileURL(page).href;
+    const componentsUri = pathToFileURL(path.join(root, 'src/main/resources/templates/components/components.ftl')).href;
+    await connection.sendNotification('textDocument/didOpen', {
+      textDocument: { uri, languageId: 'ftl', version: 1, text }
+    });
+
+    const requestDefinition = async (marker: string, occurrence = -1) =>
+      connection.sendRequest<any>('textDocument/definition', {
+        textDocument: { uri },
+        position: positionOf(text, marker, occurrence)
+      });
+
+    const macro: any = await requestDefinition('<@components.form', 0);
+    expect(Array.isArray(macro)).toBe(true);
+    expect(macro).toHaveLength(1);
+    expect(macro[0].targetUri).toBe(componentsUri);
+    const componentsText = fs.readFileSync(path.join(root, 'src/main/resources/templates/components/components.ftl'), 'utf8');
+    const targetLine = componentsText.split('\n')[macro[0].targetSelectionRange.start.line];
+    expect(targetLine.slice(macro[0].targetSelectionRange.start.character, macro[0].targetSelectionRange.end.character)).toBe('form');
+    expect(macro[0].originSelectionRange).toBeDefined();
+
+    const field: any = await requestDefinition('<@components.formField');
+    expect(field[0].targetUri).toBe(componentsUri);
+    const fieldLine = componentsText.split('\n')[field[0].targetSelectionRange.start.line];
+    expect(fieldLine.slice(field[0].targetSelectionRange.start.character, field[0].targetSelectionRange.end.character)).toBe('formField');
+
+    const closing: any = await requestDefinition('</@components.form');
+    expect(closing[0].targetUri).toBe(componentsUri);
+
+    // Argumento nomeado: fieldName -> parâmetro da macro.
+    const namedArg: any = await requestDefinition('<@components.formField fieldName', 0);
+    expect(namedArg).toHaveLength(1);
+    expect(namedArg[0].targetUri).toBe(componentsUri);
+    const paramLine = componentsText.split('\n')[namedArg[0].targetSelectionRange.start.line];
+    expect(paramLine.slice(namedArg[0].targetSelectionRange.start.character, namedArg[0].targetSelectionRange.end.character)).toBe('fieldName');
+
+    // Alias aponta para a diretiva #import no próprio arquivo.
+    const alias: any = await requestDefinition('<@components', 0);
+    expect(alias[0].targetUri).toBe(uri);
+    const aliasLine = text.split('\n')[alias[0].targetSelectionRange.start.line];
+    expect(aliasLine.slice(alias[0].targetSelectionRange.start.character, alias[0].targetSelectionRange.end.character)).toBe('components');
+
+    // Caminho do import abre o template importado.
+    const imported: any = await requestDefinition('../layout/signup.ftl');
+    expect(imported[0].targetUri).toBe(pathToFileURL(layout).href);
+
+    // Template de origem aberto com edição não salva: a posição deve refletir o editor.
+    const componentsPath = path.join(root, 'src/main/resources/templates/components/components.ftl');
+    const edited = `<#-- comentário inserido sem salvar -->\n${componentsText}`;
+    await connection.sendNotification('textDocument/didOpen', {
+      textDocument: { uri: componentsUri, languageId: 'ftl', version: 1, text: edited }
+    });
+    const shifted: any = await requestDefinition('<@components.form', 0);
+    expect(shifted[0].targetSelectionRange.start.line).toBe(1);
+  });
+});

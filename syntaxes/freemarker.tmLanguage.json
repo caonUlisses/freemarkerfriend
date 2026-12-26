@@ -1,0 +1,673 @@
+{
+  "name": "FreeMarker",
+  "scopeName": "text.html.ftl",
+  "fileTypes": [
+    "ftl",
+    "ftlh",
+    "ftlx"
+  ],
+  "patterns": [
+    {
+      "include": "#ftlCommentAngle"
+    },
+    {
+      "include": "#ftlCommentSquare"
+    },
+    {
+      "include": "#noparseAngle"
+    },
+    {
+      "include": "#noparseSquare"
+    },
+    {
+      "include": "#interpolationDollar"
+    },
+    {
+      "include": "#interpolationHash"
+    },
+    {
+      "include": "#interpolationSquare"
+    },
+    {
+      "include": "#ftlClosingDirectiveAngle"
+    },
+    {
+      "include": "#ftlClosingDirectiveSquare"
+    },
+    {
+      "include": "#ftlClosingMacroAngle"
+    },
+    {
+      "include": "#ftlClosingMacroSquare"
+    },
+    {
+      "include": "#ftlDirectiveAngle"
+    },
+    {
+      "include": "#ftlDirectiveSquare"
+    },
+    {
+      "include": "#ftlMacroCallAngle"
+    },
+    {
+      "include": "#ftlMacroCallSquare"
+    },
+    {
+      "include": "text.html.basic"
+    }
+  ],
+  "repository": {
+    "expression": {
+      "patterns": [
+        {
+          "include": "#rawStringDouble"
+        },
+        {
+          "include": "#rawStringSingle"
+        },
+        {
+          "include": "#stringDouble"
+        },
+        {
+          "include": "#stringSingle"
+        },
+        {
+          "include": "#number"
+        },
+        {
+          "include": "#boolean"
+        },
+        {
+          "include": "#builtin"
+        },
+        {
+          "include": "#specialVariable"
+        },
+        {
+          "include": "#wordOperator"
+        },
+        {
+          "include": "#operator"
+        },
+        {
+          "include": "#functionCall"
+        },
+        {
+          "include": "#identifier"
+        },
+        {
+          "include": "#parens"
+        },
+        {
+          "include": "#brackets"
+        },
+        {
+          "include": "#braces"
+        },
+        {
+          "include": "#expressionPunctuation"
+        }
+      ]
+    },
+    "expressionPunctuation": {
+      "match": "[,.;]",
+      "name": "punctuation.separator.expression.ftl"
+    },
+    "parens": {
+      "name": "meta.parens.ftl",
+      "begin": "\\(",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.parens.begin.ftl"
+        }
+      },
+      "end": "\\)",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.parens.end.ftl"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#expression"
+        }
+      ]
+    },
+    "brackets": {
+      "name": "meta.brackets.ftl",
+      "begin": "\\[",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.brackets.begin.ftl"
+        }
+      },
+      "end": "\\]",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.brackets.end.ftl"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#expression"
+        }
+      ]
+    },
+    "braces": {
+      "name": "meta.braces.ftl",
+      "begin": "\\{",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.braces.begin.ftl"
+        }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.braces.end.ftl"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#expression"
+        }
+      ]
+    },
+    "expressionEscapes": {
+      "match": "\\\\.",
+      "name": "constant.character.escape.ftl"
+    },
+    "rawStringDouble": {
+      "name": "string.quoted.double.raw.ftl",
+      "begin": "(?<![\\w$])[rR](\\\")",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.string.begin.ftl"
+        }
+      },
+      "end": "\\\"",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.end.ftl"
+        }
+      },
+      "patterns": []
+    },
+    "rawStringSingle": {
+      "name": "string.quoted.single.raw.ftl",
+      "begin": "(?<![\\w$])[rR](')",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.string.begin.ftl"
+        }
+      },
+      "end": "'",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.end.ftl"
+        }
+      },
+      "patterns": []
+    },
+    "stringDouble": {
+      "name": "string.quoted.double.ftl",
+      "begin": "\\\"",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.begin.ftl"
+        }
+      },
+      "end": "\\\"",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.end.ftl"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#expressionEscapes"
+        },
+        {
+          "include": "#interpolationDollar"
+        },
+        {
+          "include": "#interpolationHash"
+        },
+        {
+          "include": "#interpolationSquare"
+        }
+      ]
+    },
+    "stringSingle": {
+      "name": "string.quoted.single.ftl",
+      "begin": "'",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.begin.ftl"
+        }
+      },
+      "end": "'",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.end.ftl"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#expressionEscapes"
+        },
+        {
+          "include": "#interpolationDollar"
+        },
+        {
+          "include": "#interpolationHash"
+        },
+        {
+          "include": "#interpolationSquare"
+        }
+      ]
+    },
+    "number": {
+      "match": "\\b(?:0[xX][0-9a-fA-F]+|\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)\\b",
+      "name": "constant.numeric.ftl"
+    },
+    "boolean": {
+      "match": "\\b(?:true|false)\\b",
+      "name": "constant.language.boolean.ftl"
+    },
+    "builtin": {
+      "match": "(\\?)([A-Za-z_][\\w$]*)",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.builtin.ftl"
+        },
+        "2": {
+          "name": "support.function.builtin.ftl"
+        }
+      }
+    },
+    "specialVariable": {
+      "match": "(?<![\\w$)\\]])(\\.[A-Za-z_][\\w$]*)",
+      "name": "variable.language.special.ftl"
+    },
+    "wordOperator": {
+      "match": "\\b(?:and|or|not|in|as|using|gt|gte|lt|lte)\\b",
+      "name": "keyword.operator.word.ftl"
+    },
+    "operator": {
+      "match": "(?:==|!=|<=|>=|&&|\\|\\||->|[+\\-*/%<>=!?:])",
+      "name": "keyword.operator.ftl"
+    },
+    "functionCall": {
+      "match": "[A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*(?=\\s*\\()",
+      "name": "entity.name.function.ftl"
+    },
+    "identifier": {
+      "match": "[A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*",
+      "name": "variable.other.ftl"
+    },
+    "interpolationDollar": {
+      "name": "meta.interpolation.dollar.ftl",
+      "begin": "(\\$)(\\{)",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.section.interpolation.begin.ftl"
+        },
+        "2": {
+          "name": "punctuation.section.interpolation.begin.ftl"
+        }
+      },
+      "end": "(\\})",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.section.interpolation.end.ftl"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#expression"
+        }
+      ]
+    },
+    "interpolationHash": {
+      "name": "meta.interpolation.hash.ftl",
+      "begin": "(#)(\\{)",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.section.interpolation.begin.ftl"
+        },
+        "2": {
+          "name": "punctuation.section.interpolation.begin.ftl"
+        }
+      },
+      "end": "(\\})",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.section.interpolation.end.ftl"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#expression"
+        }
+      ]
+    },
+    "interpolationSquare": {
+      "name": "meta.interpolation.square.ftl",
+      "begin": "(\\[)(=)",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.section.interpolation.begin.ftl"
+        },
+        "2": {
+          "name": "punctuation.section.interpolation.begin.ftl"
+        }
+      },
+      "end": "(\\])",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.section.interpolation.end.ftl"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#expression"
+        }
+      ]
+    },
+    "ftlCommentAngle": {
+      "name": "comment.block.ftl",
+      "begin": "<#--",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.comment.begin.ftl"
+        }
+      },
+      "end": "-->",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.comment.end.ftl"
+        }
+      }
+    },
+    "ftlCommentSquare": {
+      "name": "comment.block.ftl",
+      "begin": "\\[#--",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.comment.begin.ftl"
+        }
+      },
+      "end": "--\\]",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.comment.end.ftl"
+        }
+      }
+    },
+    "noparseAngle": {
+      "name": "meta.embedded.block.noparse.ftl",
+      "begin": "(<)(#)(noparse)(\\s*)(>)",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.ftl"
+        },
+        "2": {
+          "name": "punctuation.definition.tag.begin.ftl"
+        },
+        "3": {
+          "name": "entity.name.tag.directive.ftl"
+        },
+        "5": {
+          "name": "punctuation.definition.tag.end.ftl"
+        }
+      },
+      "end": "(</)(#)(noparse)(\\s*)(>)",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.end.ftl"
+        },
+        "2": {
+          "name": "punctuation.definition.tag.end.ftl"
+        },
+        "3": {
+          "name": "entity.name.tag.directive.ftl"
+        },
+        "5": {
+          "name": "punctuation.definition.tag.end.ftl"
+        }
+      },
+      "patterns": []
+    },
+    "noparseSquare": {
+      "name": "meta.embedded.block.noparse.ftl",
+      "begin": "(\\[)(#)(noparse)(\\s*)(\\])",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.ftl"
+        },
+        "2": {
+          "name": "punctuation.definition.tag.begin.ftl"
+        },
+        "3": {
+          "name": "entity.name.tag.directive.ftl"
+        },
+        "5": {
+          "name": "punctuation.definition.tag.end.ftl"
+        }
+      },
+      "end": "(\\[/)(#)(noparse)(\\s*)(\\])",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.end.ftl"
+        },
+        "2": {
+          "name": "punctuation.definition.tag.end.ftl"
+        },
+        "3": {
+          "name": "entity.name.tag.directive.ftl"
+        },
+        "5": {
+          "name": "punctuation.definition.tag.end.ftl"
+        }
+      },
+      "patterns": []
+    },
+    "ftlClosingDirectiveAngle": {
+      "match": "(<)(/)(#)([A-Za-z_$@][\\w$@-]*)(\\s*)(>)",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.ftl"
+        },
+        "2": {
+          "name": "punctuation.definition.tag.begin.ftl"
+        },
+        "3": {
+          "name": "punctuation.definition.tag.begin.ftl"
+        },
+        "4": {
+          "name": "entity.name.tag.directive.ftl"
+        },
+        "6": {
+          "name": "punctuation.definition.tag.end.ftl"
+        }
+      }
+    },
+    "ftlClosingDirectiveSquare": {
+      "match": "(\\[)(/)(#)([A-Za-z_$@][\\w$@-]*)(\\s*)(\\])",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.ftl"
+        },
+        "2": {
+          "name": "punctuation.definition.tag.begin.ftl"
+        },
+        "3": {
+          "name": "punctuation.definition.tag.begin.ftl"
+        },
+        "4": {
+          "name": "entity.name.tag.directive.ftl"
+        },
+        "6": {
+          "name": "punctuation.definition.tag.end.ftl"
+        }
+      }
+    },
+    "ftlClosingMacroAngle": {
+      "match": "(<|\\[)(/)(@)([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)(\\s*)>",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.ftl"
+        },
+        "2": {
+          "name": "punctuation.definition.tag.begin.ftl"
+        },
+        "3": {
+          "name": "punctuation.definition.tag.begin.ftl"
+        },
+        "4": {
+          "name": "entity.name.function.macro.ftl"
+        },
+        "6": {
+          "name": "punctuation.definition.tag.end.ftl"
+        }
+      }
+    },
+    "ftlClosingMacroSquare": {
+      "match": "(<|\\[)(/)(@)([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)(\\s*)\\]",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.ftl"
+        },
+        "2": {
+          "name": "punctuation.definition.tag.begin.ftl"
+        },
+        "3": {
+          "name": "punctuation.definition.tag.begin.ftl"
+        },
+        "4": {
+          "name": "entity.name.function.macro.ftl"
+        },
+        "6": {
+          "name": "punctuation.definition.tag.end.ftl"
+        }
+      }
+    },
+    "ftlDirectiveAngle": {
+      "name": "meta.tag.directive.ftl",
+      "begin": "(<)(#)([A-Za-z_$@][\\w$@-]*)?",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.ftl"
+        },
+        "2": {
+          "name": "punctuation.definition.tag.begin.ftl"
+        },
+        "3": {
+          "name": "entity.name.tag.directive.ftl"
+        }
+      },
+      "end": "(/)?(?<![=-])(>)(?!=)",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.self-closing.ftl"
+        },
+        "2": {
+          "name": "punctuation.definition.tag.end.ftl"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#expression"
+        }
+      ]
+    },
+    "ftlDirectiveSquare": {
+      "name": "meta.tag.directive.ftl",
+      "begin": "(\\[)(#)([A-Za-z_$@][\\w$@-]*)?",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.ftl"
+        },
+        "2": {
+          "name": "punctuation.definition.tag.begin.ftl"
+        },
+        "3": {
+          "name": "entity.name.tag.directive.ftl"
+        }
+      },
+      "end": "(/)?(\\])",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.self-closing.ftl"
+        },
+        "2": {
+          "name": "punctuation.definition.tag.end.ftl"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#expression"
+        }
+      ]
+    },
+    "ftlMacroCallAngle": {
+      "name": "meta.tag.macro.ftl",
+      "begin": "(<)(@)([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)?",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.ftl"
+        },
+        "2": {
+          "name": "punctuation.definition.tag.begin.ftl"
+        },
+        "3": {
+          "name": "entity.name.function.macro.ftl"
+        }
+      },
+      "end": "(/)?(?<![=-])(>)(?!=)",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.self-closing.ftl"
+        },
+        "2": {
+          "name": "punctuation.definition.tag.end.ftl"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#expression"
+        }
+      ]
+    },
+    "ftlMacroCallSquare": {
+      "name": "meta.tag.macro.ftl",
+      "begin": "(\\[)(@)([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)?",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.ftl"
+        },
+        "2": {
+          "name": "punctuation.definition.tag.begin.ftl"
+        },
+        "3": {
+          "name": "entity.name.function.macro.ftl"
+        }
+      },
+      "end": "(/)?(\\])",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.self-closing.ftl"
+        },
+        "2": {
+          "name": "punctuation.definition.tag.end.ftl"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#expression"
+        }
+      ]
+    }
+  }
+}

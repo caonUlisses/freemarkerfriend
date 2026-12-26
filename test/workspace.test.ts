@@ -1,0 +1,188 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { WorkspaceIndex } from '../src/server/workspace';
+import { getCompletions } from '../src/core/completion';
+import { DEFAULT_CLIENT_SETTINGS } from '../src/protocol';
+
+let root: string;
+
+function write(rel: string, content: string): string {
+  const file = path.join(root, rel);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content, 'utf8');
+  return file;
+}
+
+const POM = `<project>
+  <dependencies>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-freemarker</artifactId>
+    </dependency>
+  </dependencies>
+</project>`;
+
+const CONTROLLER = `package com.example.demo.web;
+
+import com.example.demo.model.User;
+import java.util.List;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+
+@Controller
+public class UsersController {
+  private List<User> users;
+
+  @ModelAttribute("siteName")
+  public String siteName() { return "Demo"; }
+
+  @GetMapping("/users")
+  public String list(Model model) {
+    model.addAttribute("users", users);
+    model.addAttribute("filter", new Filter());
+    return "users/list";
+  }
+}`;
+
+const USER = `package com.example.demo.model;
+import java.util.List;
+public class User {
+  private String name;
+  private Address address;
+  public String getName() { return name; }
+  public Address getAddress() { return address; }
+}`;
+
+const ADDRESS = `package com.example.demo.model;
+public class Address {
+  private String city;
+  public String getCity() { return city; }
+}`;
+
+const FILTER = `package com.example.demo.model;
+public class Filter {
+  private String query;
+  public String getQuery() { return query; }
+}`;
+
+function setupBase() {
+  write('pom.xml', POM);
+  write('src/main/java/com/example/demo/web/UsersController.java', CONTROLLER);
+  write('src/main/java/com/example/demo/model/User.java', USER);
+  write('src/main/java/com/example/demo/model/Address.java', ADDRESS);
+  write('src/main/java/com/example/demo/model/Filter.java', FILTER);
+  write('src/main/resources/templates/users/list.ftl', '<#list users as user>\n  ${user.}\n</#list>');
+}
+
+function completeIn(ws: WorkspaceIndex, file: string, marker: string) {
+  const text = fs.readFileSync(file, 'utf8');
+  const offset = text.indexOf(marker) + marker.length;
+  return getCompletions(text, offset, file, {
+    repository: ws.repository,
+    javaTypes: ws.javaTypes,
+    modelAttributesForTemplate: p => ws.getModelAttributes(p),
+    springGlobals: p => ws.getSpringGlobals(p)
+  });
+}
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'ftlplus-'));
+});
+afterEach(() => {
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+describe('WorkspaceIndex / Spring', () => {
+  it('detects the official starter and indexes templates, controllers and model attributes', () => {
+    setupBase();
+    const ws = new WorkspaceIndex(root, DEFAULT_CLIENT_SETTINGS);
+    expect(ws.projects).toHaveLength(1);
+    expect(ws.projects[0].templateRoots).toEqual([path.join(root, 'src/main/resources/templates')]);
+    const file = path.join(root, 'src/main/resources/templates/users/list.ftl');
+    const attrs = ws.getModelAttributes(file).map(a => a.name);
+    expect(attrs).toEqual(expect.arrayContaining(['siteName', 'users', 'filter']));
+
+    const items = completeIn(ws, file, '${user.');
+    expect(items.map(i => i.label)).toEqual(expect.arrayContaining(['name', 'address']));
+  });
+
+  it('reads YAML config, profiles and template settings', () => {
+    setupBase();
+    write('src/main/resources/application.yml', `spring:
+  profiles:
+    active: dev
+  freemarker:
+    suffix: .ftlh
+    template-loader-path:
+      - classpath:/templates/
+      - classpath:/extra-templates/
+    settings:
+      tag_syntax: square_bracket
+      interpolation_syntax: square_bracket
+`);
+    write('src/main/resources/application-dev.yml', `spring:
+  freemarker:
+    expose-request-attributes: true
+`);
+    const template = write('src/main/resources/templates/users/list.ftlh',
+      '[#import "/spring.ftl" as spring]\n[#list users as user]\n  [=user.na]\n[/#list]\n[@spring.me]');
+    write('src/main/resources/extra-templates/partials/card.ftlh', '[#macro card title][=title][/#macro]');
+    const ws = new WorkspaceIndex(root, DEFAULT_CLIENT_SETTINGS);
+    expect(ws.projects[0].config.suffix).toBe('.ftlh');
+    expect(ws.projects[0].templateRoots.map(p => path.relative(root, p))).toEqual([
+      'src/main/resources/templates', 'src/main/resources/extra-templates'
+    ]);
+    expect(ws.syntaxSettingsFor(template)).toEqual({ tagSyntax: 'square', interpolationSyntax: 'square' });
+    expect(ws.getSpringGlobals(template).map(g => g.name)).toEqual(
+      expect.arrayContaining(['Request', 'springMacroRequestContext'])
+    );
+    const items = completeIn(ws, template, '[=user.na');
+    expect(items.map(i => i.label)).toContain('name');
+    const spring = completeIn(ws, template, '[@spring.me');
+    expect(spring.map(i => i.label)).toContain('message');
+  });
+
+  it('applies extra attributes matching the configured glob', () => {
+    setupBase();
+    const ws = new WorkspaceIndex(root, {
+      ...DEFAULT_CLIENT_SETTINGS,
+      springEnabled: true,
+      extraModelAttributes: [
+        { views: 'users/**', name: 'currentYear', type: 'java.lang.String' },
+        { views: 'admin/**', name: 'adminOnly' }
+      ]
+    });
+    const list = path.join(root, 'src/main/resources/templates/users/list.ftl');
+    const names = ws.getModelAttributes(list).map(a => a.name);
+    expect(names).toContain('currentYear');
+    expect(names).not.toContain('adminOnly');
+  });
+
+  it('works without Spring (generic FTL) and respects settings disabled', () => {
+    write('src/main/resources/templates/a.ftl', '<#macro hi who>Hi ${who}</#macro>');
+    write('src/main/resources/templates/b.ftl', '<#import "/a.ftl" as a>\n<@a.');
+    const ws = new WorkspaceIndex(root, DEFAULT_CLIENT_SETTINGS);
+    expect(ws.projects).toHaveLength(0);
+    const file = path.join(root, 'src/main/resources/templates/b.ftl');
+    const items = completeIn(ws, file, '<@a.');
+    expect(items.map(i => i.label)).toEqual(['hi']);
+  });
+
+  it('updates when a watched Java file changes', () => {
+    setupBase();
+    const ws = new WorkspaceIndex(root, DEFAULT_CLIENT_SETTINGS);
+    const file = path.join(root, 'src/main/resources/templates/users/list.ftl');
+    expect(ws.getModelAttributes(file).map(a => a.name)).toContain('users');
+
+    const controller = path.join(root, 'src/main/java/com/example/demo/web/UsersController.java');
+    fs.writeFileSync(controller, CONTROLLER.replace('model.addAttribute("filter", new Filter());', 'model.addAttribute("search", new Filter());'));
+    ws.handleFileEvent(controller, 'changed');
+    const names = ws.getModelAttributes(file).map(a => a.name);
+    expect(names).toContain('search');
+    expect(names).not.toContain('filter');
+  });
+});

@@ -1,0 +1,532 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { ClientSettings, ExtraModelAttributeSetting } from '../protocol';
+import { TemplateRepository, isTemplateFile } from '../core/repository';
+import { TemplateAnalysis, parseTemplate } from '../core/parser';
+import { SyntaxSettings, DEFAULT_SYNTAX_SETTINGS } from '../core/syntax';
+import { JavaFileInfo, parseJavaFile } from '../core/spring/java';
+import { JavaTypeIndex } from '../core/spring/types';
+import {
+  ModelAttribute,
+  buildTemplateBindings,
+  groupBindingsByTemplate
+} from '../core/spring/bindings';
+import {
+  DEFAULT_FREEMARKER_CONFIG,
+  RawConfig,
+  SpringFreemarkerConfig,
+  extractSpringFreemarkerConfig,
+  mergeConfigs,
+  parseProperties,
+  parseYamlConfig,
+  resolveTemplateRoots
+} from '../core/spring/config';
+import { SpringGlobalVariable } from '../core/completion';
+
+const IGNORED_DIRS = new Set([
+  'node_modules', '.git', 'target', 'build', 'dist', 'out', '.gradle', '.idea',
+  '.vscode-test', 'bin', 'obj', 'coverage', '.mvn', '.settings'
+]);
+
+const BUILD_FILES = new Set(['pom.xml', 'build.gradle', 'build.gradle.kts']);
+
+export interface ProjectInfo {
+  root: string;
+  config: SpringFreemarkerConfig;
+  templateRoots: string[];
+}
+
+interface ScanResult {
+  templatePaths: string[];
+  javaPaths: string[];
+  configPaths: string[];
+  candidateProjectRoots: string[];
+}
+
+function safeRead(filePath: string): string | undefined {
+  try {
+    return fs.readFileSync(filePath, 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+function safeStat(filePath: string): fs.Stats | undefined {
+  try {
+    return fs.statSync(filePath);
+  } catch {
+    return undefined;
+  }
+}
+
+function walk(root: string, scan: ScanResult, options: { templatesOnly?: boolean } = {}): void {
+  const visited = new Set<string>();
+  const visit = (dir: string): void => {
+    let real: string;
+    try {
+      real = fs.realpathSync(dir);
+    } catch {
+      return;
+    }
+    if (visited.has(real)) return;
+    visited.add(real);
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (IGNORED_DIRS.has(entry.name)) continue;
+        visit(full);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      if (isTemplateFile(entry.name)) {
+        scan.templatePaths.push(full);
+      } else if (!options.templatesOnly && entry.name.endsWith('.java')) {
+        scan.javaPaths.push(full);
+      } else if (!options.templatesOnly && /^application(-.*)?\.(properties|ya?ml)$/i.test(entry.name)) {
+        scan.configPaths.push(full);
+      } else if (!options.templatesOnly && BUILD_FILES.has(entry.name)) {
+        scan.candidateProjectRoots.push(dir);
+      }
+    }
+  };
+  visit(root);
+}
+
+function normalizePathKey(p: string): string {
+  return path.resolve(p);
+}
+
+/** Chaves de configuração normalizadas (minúsculas, sem separadores). */
+function configLookup(entries: Map<string, string | string[]>, wanted: string): string | string[] | undefined {
+  const target = wanted.toLowerCase().replace(/[^a-z0-9]/g, '');
+  for (const [key, value] of entries) {
+    if (key.toLowerCase().replace(/[^a-z0-9]/g, '') === target) return value;
+  }
+  return undefined;
+}
+
+function readConfigFiles(files: string[]): RawConfig {
+  let merged: RawConfig = { entries: new Map() };
+  for (const file of files) {
+    const text = safeRead(file);
+    if (text === undefined) continue;
+    const parsed = /\.ya?ml$/i.test(file) ? parseYamlConfig(text) : parseProperties(text);
+    merged = mergeConfigs(merged, parsed);
+  }
+  return merged;
+}
+
+function resourcesDir(projectRoot: string): string {
+  return path.join(projectRoot, 'src', 'main', 'resources');
+}
+
+function isApplicationConfig(filePath: string, resources: string): boolean {
+  const rel = path.relative(resources, filePath);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) return false;
+  // Apenas arquivos na raiz de resources (application.properties etc.).
+  return !rel.includes(path.sep) && /^application(-.*)?\.(properties|ya?ml)$/i.test(rel);
+}
+
+function loadProjectConfig(projectRoot: string, allConfigPaths: string[]): RawConfig {
+  const resources = resourcesDir(projectRoot);
+  const own = allConfigPaths.filter(f => isApplicationConfig(f, resources)).sort();
+  const baseFiles = own.filter(f => !/^application-/.test(path.basename(f)));
+  const base = readConfigFiles(baseFiles);
+  const activeRaw = configLookup(base.entries, 'spring.profiles.active');
+  const profiles = (Array.isArray(activeRaw) ? activeRaw.join(',') : activeRaw ?? '')
+    .split(',').map(p => p.trim()).filter(Boolean);
+  let merged = base;
+  for (const profile of profiles) {
+    const profileFiles = own.filter(f => path.basename(f).startsWith(`application-${profile}.`)).sort();
+    merged = mergeConfigs(merged, readConfigFiles(profileFiles));
+  }
+  return merged;
+}
+
+function hasSpringFreemarkerStarter(projectRoot: string): boolean {
+  const candidates = [
+    'pom.xml', 'build.gradle', 'build.gradle.kts', path.join('gradle', 'libs.versions.toml')
+  ];
+  let text = '';
+  for (const rel of candidates) {
+    text += `\n${safeRead(path.join(projectRoot, rel)) ?? ''}`;
+  }
+  if (/spring-boot-starter-freemarker/i.test(text)) return true;
+  return /spring-boot/i.test(text) && /freemarker/i.test(text);
+}
+
+function configMentionsFreemarker(raw: RawConfig): boolean {
+  for (const key of raw.entries.keys()) {
+    const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (normalized.startsWith('springfreemarker')) return true;
+  }
+  return false;
+}
+
+function globToRegExp(glob: string): RegExp {
+  let out = '^';
+  for (let i = 0; i < glob.length; i++) {
+    const ch = glob[i];
+    if (ch === '*') {
+      if (glob[i + 1] === '*') {
+        i++;
+        if (glob[i + 1] === '/') {
+          i++;
+          out += '(?:.*/)?';
+        } else {
+          out += '.*';
+        }
+      } else {
+        out += '[^/]*';
+      }
+    } else if (ch === '?') {
+      out += '[^/]';
+    } else if ('\\^$.|+()[]{}'.includes(ch)) {
+      out += `\\${ch}`;
+    } else {
+      out += ch;
+    }
+  }
+  return new RegExp(`${out}$`);
+}
+
+function matchesExtra(extra: ExtraModelAttributeSetting, templatePath: string, roots: string[]): boolean {
+  const pattern = (extra.views && extra.views.trim()) || '**/*';
+  const regex = globToRegExp(pattern.replace(/\\/g, '/'));
+  for (const root of roots) {
+    const rel = path.relative(root, templatePath).replace(/\\/g, '/');
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) continue;
+    if (regex.test(rel)) return true;
+    const withoutExt = rel.replace(/\.(ftl|ftlh|ftlx)$/i, '');
+    if (regex.test(withoutExt)) return true;
+  }
+  // Também aceita glob contra o caminho completo relativo ao projeto.
+  if (regex.test(templatePath.replace(/\\/g, '/'))) return true;
+  return false;
+}
+
+export function isBuildOrConfigFile(filePath: string): boolean {
+  const base = path.basename(filePath);
+  return /^application(-.*)?\.(properties|ya?ml)$/i.test(base) ||
+    BUILD_FILES.has(base) ||
+    base === 'settings.gradle' || base === 'settings.gradle.kts' ||
+    base === 'libs.versions.toml';
+}
+
+/**
+ * Estado de um workspace: índices de templates/Java, projetos Spring e
+ * bindings controller → template. O servidor LSP mantém uma instância por
+ * pasta de workspace e delega eventos de arquivo a ela.
+ */
+export class WorkspaceIndex {
+  templates = new Map<string, string>();
+  javaFiles = new Map<string, JavaFileInfo>();
+  projects: ProjectInfo[] = [];
+  templateRoots: string[] = [];
+  javaTypes = new JavaTypeIndex([]);
+  bindingsByTemplate = new Map<string, ModelAttribute[]>();
+  repository: TemplateRepository;
+
+  constructor(
+    public readonly root: string,
+    public settings: ClientSettings
+  ) {
+    this.repository = new TemplateRepository(this.templates, {
+      templateRoots: [],
+      syntaxSettingsForPath: p => this.syntaxSettingsFor(p)
+    });
+    this.reload();
+  }
+
+  private scanAll(): { scan: ScanResult; templates: Map<string, string>; java: Map<string, JavaFileInfo> } {
+    const scan: ScanResult = {
+      templatePaths: [], javaPaths: [], configPaths: [], candidateProjectRoots: []
+    };
+    walk(this.root, scan);
+    // Raízes adicionais podem apontar para outro diretório de templates.
+    for (const extraRoot of this.resolveAdditionalRoots()) {
+      if (safeStat(extraRoot)?.isDirectory()) {
+        walk(extraRoot, scan, { templatesOnly: true });
+      }
+    }
+    const templates = new Map<string, string>();
+    for (const file of scan.templatePaths) {
+      const text = safeRead(file);
+      if (text !== undefined) templates.set(normalizePathKey(file), text);
+    }
+    const java = new Map<string, JavaFileInfo>();
+    for (const file of scan.javaPaths) {
+      const text = safeRead(file);
+      if (text !== undefined) java.set(normalizePathKey(file), parseJavaFile(text, file));
+    }
+    return { scan, templates, java };
+  }
+
+  private resolveAdditionalRoots(): string[] {
+    const roots: string[] = [];
+    for (const raw of this.settings.additionalTemplateRoots ?? []) {
+      if (!raw || !raw.trim()) continue;
+      roots.push(path.isAbsolute(raw) ? path.normalize(raw) : path.resolve(this.root, raw));
+    }
+    return roots;
+  }
+
+  private discoverProjects(scan: ScanResult): ProjectInfo[] {
+    if (!this.settings.springEnabled) return [];
+    const candidates = new Set<string>();
+    for (const dir of scan.candidateProjectRoots) candidates.add(path.resolve(dir));
+    // Um projeto Spring pode não ter build file no workspace (por exemplo,
+    // somente o application.properties foi copiado para um teste).
+    const rootResources = resourcesDir(this.root);
+    if (scan.configPaths.some(f => isApplicationConfig(f, rootResources))) candidates.add(path.resolve(this.root));
+    candidates.add(path.resolve(this.root));
+
+    const projects: ProjectInfo[] = [];
+    const seenRoots = new Set<string>();
+    const sorted = [...candidates].sort((a, b) => a.length - b.length);
+    for (const candidate of sorted) {
+      if (seenRoots.has(candidate)) continue;
+      const raw = loadProjectConfig(candidate, scan.configPaths);
+      const hasConfig = configMentionsFreemarker(raw);
+      const hasStarter = hasSpringFreemarkerStarter(candidate);
+      if (!hasStarter && !hasConfig) continue;
+      const config = extractSpringFreemarkerConfig(raw);
+      if (!config.enabled) continue;
+      const templateRoots = resolveTemplateRoots(candidate, config.templateLoaderPaths);
+      if (!templateRoots.length) templateRoots.push(resolveTemplateRoots(candidate, DEFAULT_FREEMARKER_CONFIG.templateLoaderPaths)[0]);
+      projects.push({ root: candidate, config, templateRoots });
+      seenRoots.add(candidate);
+    }
+    return projects;
+  }
+
+  reload(): void {
+    const { scan, templates, java } = this.scanAll();
+    this.templates = templates;
+    this.javaFiles = java;
+    this.projects = this.discoverProjects(scan);
+    this.templateRoots = this.computeTemplateRoots(scan);
+    this.repository = new TemplateRepository(this.templates, {
+      templateRoots: this.templateRoots,
+      syntaxSettingsForPath: p => this.syntaxSettingsFor(p)
+    });
+    this.recomputeDerived();
+  }
+
+  private computeTemplateRoots(scan: ScanResult): string[] {
+    const roots = new Set<string>();
+    for (const project of this.projects) {
+      for (const root of project.templateRoots) roots.add(normalizePathKey(root));
+    }
+    for (const file of this.templates.keys()) {
+      const idx = file.replace(/\\/g, '/').indexOf('/src/main/resources/templates/');
+      if (idx !== -1) {
+        roots.add(normalizePathKey(file.slice(0, idx + '/src/main/resources/templates'.length)));
+      }
+    }
+    const defaultRoot = path.join(this.root, 'src', 'main', 'resources', 'templates');
+    if (safeStat(defaultRoot)?.isDirectory()) roots.add(normalizePathKey(defaultRoot));
+    for (const extra of this.resolveAdditionalRoots()) roots.add(normalizePathKey(extra));
+    return [...roots];
+  }
+
+  private projectForPath(filePath: string): ProjectInfo | undefined {
+    const abs = path.resolve(filePath);
+    let best: ProjectInfo | undefined;
+    for (const project of this.projects) {
+      if (isInside(project.root, abs)) {
+        if (!best || project.root.length > best.root.length) best = project;
+      }
+    }
+    return best;
+  }
+
+  syntaxSettingsFor(filePath: string): SyntaxSettings {
+    const abs = path.resolve(filePath);
+    // 1) Projeto cujas raízes de template contêm o arquivo (mais específico).
+    let bestRoot: string | undefined;
+    let bestSettings: SyntaxSettings | undefined;
+    for (const project of this.projects) {
+      const containing = project.templateRoots.some(root => isInside(root, abs));
+      if (containing && (!bestRoot || project.root.length > bestRoot.length)) {
+        bestRoot = project.root;
+        bestSettings = project.config.syntax;
+      }
+    }
+    if (bestSettings) return bestSettings;
+    // 2) Projeto que contém o arquivo.
+    const project = this.projectForPath(abs);
+    if (project) return project.config.syntax;
+    return DEFAULT_SYNTAX_SETTINGS;
+  }
+
+  private recomputeDerived(): void {
+    this.javaTypes = new JavaTypeIndex([...this.javaFiles.values()]);
+    const merged = new Map<string, ModelAttribute[]>();
+    const knownTemplates = new Set(this.templates.keys());
+    const extraRoots = this.resolveAdditionalRoots();
+
+    for (const project of this.projects) {
+      const javaFiles = [...this.javaFiles.entries()]
+        .filter(([file]) => this.projectForPath(file)?.root === project.root)
+        .map(([, info]) => info);
+      const bindings = buildTemplateBindings({
+        templateRoots: project.templateRoots,
+        suffix: project.config.suffix,
+        javaFiles,
+        knownTemplatePaths: knownTemplates
+      });
+      for (const [templatePath, list] of groupBindingsByTemplate(bindings)) {
+        const existing = merged.get(templatePath) ?? [];
+        for (const binding of list) existing.push(...binding.attributes);
+        merged.set(templatePath, existing);
+      }
+    }
+
+    // Deduplica attributes de controllers diferentes que apontam para a
+    // mesma view; o primeiro com tipo definido vence.
+    for (const [templatePath, list] of merged) {
+      merged.set(templatePath, dedupeAttributes(list));
+    }
+
+    // Attributes extras configurados manualmente.
+    if (this.settings.extraModelAttributes?.length) {
+      const candidateTemplates = new Set<string>([...knownTemplates]);
+      for (const templatePath of candidateTemplates) {
+        const project = this.projectForPath(templatePath);
+        const roots = [
+          ...(project?.templateRoots ?? []),
+          ...this.templateRoots,
+          ...extraRoots
+        ];
+        const extras: ModelAttribute[] = [];
+        for (const extra of this.settings.extraModelAttributes) {
+          if (!extra.name || !matchesExtra(extra, templatePath, roots)) continue;
+          extras.push({
+            name: extra.name,
+            type: extra.type
+              ? this.javaTypes.resolveType(extra.type, { packageName: '', imports: [] })
+              : undefined,
+            origin: 'freemarkerPlus.spring.extraModelAttributes',
+            source: 'extra'
+          });
+        }
+        if (extras.length) {
+          merged.set(templatePath, dedupeAttributes([...(merged.get(templatePath) ?? []), ...extras]));
+        }
+      }
+    }
+    this.bindingsByTemplate = merged;
+  }
+
+  getModelAttributes(templatePath: string): ModelAttribute[] {
+    return this.bindingsByTemplate.get(path.resolve(templatePath)) ?? [];
+  }
+
+  getSpringGlobals(templatePath: string): SpringGlobalVariable[] {
+    const project = this.projectForPath(templatePath);
+    if (!project) return [];
+    const config = project.config;
+    const globals: SpringGlobalVariable[] = [];
+    if (config.exposeRequestAttributes) {
+      globals.push({
+        name: 'Request',
+        detail: 'Spring · request attributes',
+        documentation: 'Atributos da requisição HTTP (spring.freemarker.expose-request-attributes=true).'
+      });
+    }
+    if (config.exposeSessionAttributes) {
+      globals.push({
+        name: 'Session',
+        detail: 'Spring · session attributes',
+        documentation: 'Atributos da sessão HTTP (spring.freemarker.expose-session-attributes=true).'
+      });
+    }
+    if (config.exposeSpringMacroHelpers) {
+      globals.push({
+        name: 'springMacroRequestContext',
+        detail: 'Spring · macro helper',
+        documentation: 'RequestContext usado pelas macros de spring.ftl.'
+      });
+    }
+    return globals;
+  }
+
+  /** Atualiza o conteúdo de um template aberto no editor (inclusive sem salvar). */
+  updateTemplateText(filePath: string, text: string): void {
+    const abs = normalizePathKey(filePath);
+    if (this.templates.get(abs) === text) return;
+    this.templates.set(abs, text);
+    this.repository.setText(abs, text);
+  }
+
+  /** Evento de watcher para um arquivo do workspace. */
+  handleFileEvent(filePath: string, type: 'created' | 'changed' | 'deleted'): void {
+    const abs = normalizePathKey(filePath);
+    if (isTemplateFile(abs)) {
+      if (type === 'deleted') {
+        this.templates.delete(abs);
+        this.repository.deleteText(abs);
+        this.reload();
+        return;
+      }
+      const text = safeRead(abs);
+      if (text === undefined) return;
+      if (type === 'created' || !this.templates.has(abs)) {
+        this.reload();
+        return;
+      }
+      this.templates.set(abs, text);
+      this.repository.setText(abs, text);
+      return;
+    }
+    if (abs.endsWith('.java')) {
+      if (type === 'deleted') {
+        this.javaFiles.delete(abs);
+      } else {
+        const text = safeRead(abs);
+        if (text === undefined) return;
+        this.javaFiles.set(abs, parseJavaFile(text, abs));
+      }
+      this.recomputeDerived();
+      return;
+    }
+    if (isBuildOrConfigFile(abs)) {
+      this.reload();
+    }
+  }
+
+  analysisFor(filePath: string, text?: string): TemplateAnalysis | undefined {
+    const abs = normalizePathKey(filePath);
+    if (text !== undefined) this.updateTemplateText(abs, text);
+    return this.repository.getAnalysis(abs);
+  }
+
+  parseFor(filePath: string, text: string): TemplateAnalysis {
+    return parseTemplate(text, this.syntaxSettingsFor(filePath));
+  }
+}
+
+function dedupeAttributes(list: ModelAttribute[]): ModelAttribute[] {
+  const map = new Map<string, ModelAttribute>();
+  for (const attr of list) {
+    const existing = map.get(attr.name);
+    if (!existing) {
+      map.set(attr.name, attr);
+      continue;
+    }
+    if (!existing.type && attr.type) map.set(attr.name, attr);
+  }
+  return [...map.values()];
+}
+
+export function isInside(root: string, candidate: string): boolean {
+  const relative = path.relative(root, candidate);
+  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+}

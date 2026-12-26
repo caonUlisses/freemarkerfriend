@@ -1,0 +1,15 @@
+.vscode/**
+.vscode-test/**
+src/**
+test/**
+fixtures/**
+scripts/**
+dist-test/**
+node_modules/**
+coverage/**
+tsconfig.json
+package-lock.json
+**/*.map
+**/*.ts
+.gitignore
+*.vsix
