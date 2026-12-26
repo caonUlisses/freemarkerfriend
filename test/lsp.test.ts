@@ -171,7 +171,7 @@ public class User {
 
     await connection.sendNotification('workspace/didChangeConfiguration', {
       settings: {
-        freemarkerPlus: {
+        freeMarkerFriend: {
           springEnabled: true,
           extraModelAttributes: [{ views: '**/*', name: 'injectedByConfig' }],
           additionalTemplateRoots: []

@@ -97,7 +97,7 @@ function createWorkspaces(roots: string[]): void {
     try {
       workspaces.push(new WorkspaceIndex(abs, clientSettings));
     } catch (error) {
-      connection.console.error(`FreeMarker++: falha ao indexar ${abs}: ${String(error)}`);
+      connection.console.error(`FreeMarkerFriend: falha ao indexar ${abs}: ${String(error)}`);
     }
   }
 }
@@ -171,7 +171,7 @@ function toCompletionItem(text: string, candidate: CompletionCandidate): Complet
 
 connection.onInitialize((params: InitializeParams): InitializeResult => {
   const init = (params.initializationOptions ?? {}) as InitializationOptions;
-  clientSettings = sanitizeSettings(init.settings ?? (params.initializationOptions as any)?.freemarkerPlus);
+  clientSettings = sanitizeSettings(init.settings ?? (params.initializationOptions as any)?.freeMarkerFriend);
 
   const roots: string[] = [];
   if (params.workspaceFolders?.length) {
@@ -218,7 +218,7 @@ connection.onInitialized(() => {
     ]
   });
   Promise.resolve(registration).catch(error => {
-    connection.console.warn(`FreeMarker++: não foi possível registrar watchers: ${String(error)}`);
+    connection.console.warn(`FreeMarkerFriend: não foi possível registrar watchers: ${String(error)}`);
   });
 });
 
@@ -285,7 +285,7 @@ connection.onDidChangeWatchedFiles(params => {
 });
 
 connection.onDidChangeConfiguration((params: DidChangeConfigurationParams) => {
-  const raw = (params.settings as any)?.freemarkerPlus ?? params.settings;
+  const raw = (params.settings as any)?.freeMarkerFriend ?? params.settings;
   clientSettings = sanitizeSettings(raw);
   const roots = workspaces.map(ws => ws.root);
   createWorkspaces(roots);
@@ -308,7 +308,7 @@ try {
     try {
       workspaces.push(new WorkspaceIndex(abs, clientSettings));
     } catch (error) {
-      connection.console.error(`FreeMarker++: falha ao indexar ${abs}: ${String(error)}`);
+      connection.console.error(`FreeMarkerFriend: falha ao indexar ${abs}: ${String(error)}`);
     }
   }
 });

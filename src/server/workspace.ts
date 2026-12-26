@@ -413,7 +413,7 @@ export class WorkspaceIndex {
             type: extra.type
               ? this.javaTypes.resolveType(extra.type, { packageName: '', imports: [] })
               : undefined,
-            origin: 'freemarkerPlus.spring.extraModelAttributes',
+            origin: 'freeMarkerFriend.spring.extraModelAttributes',
             source: 'extra'
           });
         }

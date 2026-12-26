@@ -16,7 +16,7 @@ let client: LanguageClient | undefined;
 let output: vscode.OutputChannel | undefined;
 
 function readSettings(): ClientSettings {
-  const config = vscode.workspace.getConfiguration('freemarkerPlus');
+  const config = vscode.workspace.getConfiguration('freeMarkerFriend');
   const extra = config.get<Array<{ views?: string; name: string; type?: string }>>('spring.extraModelAttributes', []);
   const roots = config.get<string[]>('additionalTemplateRoots', []);
   return {
@@ -32,7 +32,7 @@ function sendSettings(): void {
   if (!client) return;
   const settings = readSettings();
   void client.sendNotification('workspace/didChangeConfiguration', {
-    settings: { freemarkerPlus: settings }
+    settings: { freeMarkerFriend: settings }
   });
 }
 
@@ -40,7 +40,7 @@ async function enableEmmet(): Promise<void> {
   const config = vscode.workspace.getConfiguration('emmet');
   const current = config.get<Record<string, string>>('includeLanguages', {}) ?? {};
   if (current.ftl === 'html') {
-    void vscode.window.showInformationMessage('FreeMarker++: Emmet já está habilitado para FTL (ftl → html).');
+    void vscode.window.showInformationMessage('FreeMarkerFriend: Emmet já está habilitado para FTL (ftl → html).');
     return;
   }
   const next = { ...current, ftl: 'html' };
@@ -49,10 +49,10 @@ async function enableEmmet(): Promise<void> {
     : vscode.ConfigurationTarget.Global;
   try {
     await config.update('includeLanguages', next, target);
-    void vscode.window.showInformationMessage('FreeMarker++: Emmet habilitado para templates FTL (ftl → html).');
+    void vscode.window.showInformationMessage('FreeMarkerFriend: Emmet habilitado para templates FTL (ftl → html).');
   } catch (error) {
     const action = await vscode.window.showErrorMessage(
-      `FreeMarker++: não foi possível alterar emmet.includeLanguages: ${String(error)}`,
+      `FreeMarkerFriend: não foi possível alterar emmet.includeLanguages: ${String(error)}`,
       'Abrir configurações'
     );
     if (action === 'Abrir configurações') {
@@ -62,9 +62,9 @@ async function enableEmmet(): Promise<void> {
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
-  output = vscode.window.createOutputChannel('FreeMarker++');
+  output = vscode.window.createOutputChannel('FreeMarkerFriend');
   context.subscriptions.push(output);
-  context.subscriptions.push(vscode.commands.registerCommand('freemarkerPlus.enableEmmet', enableEmmet));
+  context.subscriptions.push(vscode.commands.registerCommand('freeMarkerFriend.enableEmmet', enableEmmet));
 
   const serverModule = path.join(__dirname, 'server.js');
   const serverOptions: ServerOptions = {
@@ -84,19 +84,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     ],
     initializationOptions,
     outputChannel: output,
-    diagnosticCollectionName: 'freemarkerPlus'
+    diagnosticCollectionName: 'freeMarkerFriend'
   };
 
   client = new LanguageClient(
-    'freemarkerPlus',
-    'FreeMarker++',
+    'freeMarkerFriend',
+    'FreeMarkerFriend',
     serverOptions,
     clientOptions
   );
 
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration(event => {
-      if (event.affectsConfiguration('freemarkerPlus')) sendSettings();
+      if (event.affectsConfiguration('freeMarkerFriend')) sendSettings();
     })
   );
 
@@ -105,7 +105,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   } catch (error) {
     output.appendLine(`Falha ao iniciar o servidor de linguagem: ${String(error)}`);
     void vscode.window.showErrorMessage(
-      'FreeMarker++: falha ao iniciar o servidor de linguagem. Veja o canal de saída "FreeMarker++".'
+      'FreeMarkerFriend: falha ao iniciar o servidor de linguagem. Veja o canal de saída "FreeMarkerFriend".'
     );
   }
 }

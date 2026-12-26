@@ -1,6 +1,8 @@
-# FreeMarker++
+![FreeMarkerFriend](images/logo.png)
 
-[Instalar no VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=caonUlisses.freemarker-plus-plus) · `caonUlisses.freemarker-plus-plus`
+# FreeMarkerFriend
+
+[Instalar no VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=caonUlisses.freemarker-friend) · `caonUlisses.freemarker-friend` · [Repositório no GitHub](https://github.com/caonUlisses/freemarkerfriend)
 
 Extensão para VS Code com suporte de primeira classe a templates FreeMarker em projetos Spring Boot. Oferece destaque de sintaxe, Emmet, autocomplete de diretivas, built-ins, macros e attributes do `Model`, além de **Go to definition** e integração estática com controllers Spring.
 
@@ -8,11 +10,11 @@ Funciona também em projetos que usam FreeMarker sem Spring.
 
 ## Instalação
 
-- Pelo Marketplace: [caonUlisses.freemarker-plus-plus](https://marketplace.visualstudio.com/items?itemName=caonUlisses.freemarker-plus-plus)
+- Pelo Marketplace: [caonUlisses.freemarker-friend](https://marketplace.visualstudio.com/items?itemName=caonUlisses.freemarker-friend)
 - Ou pela linha de comando:
 
 ```bash
-code --install-extension caonUlisses.freemarker-plus-plus
+code --install-extension caonUlisses.freemarker-friend
 ```
 
 ## Recursos
@@ -157,7 +159,7 @@ Os attributes de um controller aparecem somente nos templates correspondentes à
 - Em expressões dentro de tags, comparações com `<`/`>` devem ficar entre parênteses (por exemplo, `(count > 0)`) ou usar `lt`/`gt`. O destaque e o parser tolerante encerram o tag no primeiro `>` fora de parênteses, como é comum em gramáticas TextMate.
 - O autocomplete não entra em interpolações dentro de string literal de uma expressão (`"Olá ${user.name}"` dentro de um `#assign`, por exemplo).
 
-Para casos não inferíveis, declare attributes manualmente em `freemarkerPlus.spring.extraModelAttributes`.
+Para casos não inferíveis, declare attributes manualmente em `freeMarkerFriend.spring.extraModelAttributes`.
 
 ## Emmet
 
@@ -167,22 +169,22 @@ A extensão contribui como default:
 "emmet.includeLanguages": { "ftl": "html" }
 ```
 
-Isso não altera seu `settings.json` e pode ser sobrescrito. Se outra configuração substituir o valor, execute o comando **FreeMarker++: Ativar Emmet para templates FTL** para gravá-lo novamente. A expansão funciona entre diretivas, em atributos HTML e ao redor de `${...}`.
+Isso não altera seu `settings.json` e pode ser sobrescrito. Se outra configuração substituir o valor, execute o comando **FreeMarkerFriend: Ativar Emmet para templates FTL** para gravá-lo novamente. A expansão funciona entre diretivas, em atributos HTML e ao redor de `${...}`.
 
 ## Configurações
 
 | Configuração | Padrão | Descrição |
 |---|---|---|
-| `freemarkerPlus.spring.enabled` | `true` | Ativa a integração estática com Spring Boot |
-| `freemarkerPlus.additionalTemplateRoots` | `[]` | Diretórios extras para resolver imports absolutos e indexar templates |
-| `freemarkerPlus.spring.extraModelAttributes` | `[]` | Attributes extras por glob de view |
+| `freeMarkerFriend.spring.enabled` | `true` | Ativa a integração estática com Spring Boot |
+| `freeMarkerFriend.additionalTemplateRoots` | `[]` | Diretórios extras para resolver imports absolutos e indexar templates |
+| `freeMarkerFriend.spring.extraModelAttributes` | `[]` | Attributes extras por glob de view |
 
 Exemplo:
 
 ```json
 {
-  "freemarkerPlus.additionalTemplateRoots": ["src/main/resources/shared-templates"],
-  "freemarkerPlus.spring.extraModelAttributes": [
+  "freeMarkerFriend.additionalTemplateRoots": ["src/main/resources/shared-templates"],
+  "freeMarkerFriend.spring.extraModelAttributes": [
     { "views": "users/**", "name": "currentYear", "type": "java.lang.Integer" },
     { "views": "admin/**", "name": "menu", "type": "com.example.Menu" }
   ]
@@ -210,7 +212,7 @@ O publisher configurado é `caonUlisses` (Ulisses Caon), o mesmo da extensão `p
 npx vsce publish --no-dependencies
 ```
 
-Enquanto o projeto não tiver um repositório público, o empacotamento local usa `--allow-missing-repository`. Se um `repository` for adicionado ao `package.json`, essa opção pode ser removida.
+O repositório público está configurado em `package.json` (`https://github.com/caonUlisses/freemarkerfriend`); por isso o `vsce` consegue reescrever links e imagens relativas do README, incluindo o logo acima.
 
 Para depurar manualmente, abra o projeto no VS Code e use a configuração de launch **Run Extension** (F5). O fixture em `fixtures/sample-spring` contém controllers, templates e exemplos de `#import`.
 

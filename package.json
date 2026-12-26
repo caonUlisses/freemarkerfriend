@@ -1,16 +1,23 @@
 {
-  "name": "freemarker-plus-plus",
-  "displayName": "FreeMarker++",
+  "name": "freemarker-friend",
+  "displayName": "FreeMarkerFriend",
   "description": "FreeMarker para Spring Boot: destaque de sintaxe (tags e colchetes), Emmet, autocomplete de macros e attributes do Model, e go to definition.",
   "version": "0.1.0",
   "publisher": "caonUlisses",
   "author": {
     "name": "Ulisses Caon"
   },
-  "homepage": "https://marketplace.visualstudio.com/items?itemName=caonUlisses.freemarker-plus-plus",
+  "homepage": "https://github.com/caonUlisses/freemarkerfriend",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/caonUlisses/freemarkerfriend.git"
+  },
+  "bugs": {
+    "url": "https://github.com/caonUlisses/freemarkerfriend/issues"
+  },
   "icon": "images/icon.png",
   "galleryBanner": {
-    "color": "#020F26",
+    "color": "#01102A",
     "theme": "dark"
   },
   "license": "MIT",
@@ -74,14 +81,14 @@
       }
     },
     "configuration": {
-      "title": "FreeMarker++",
+      "title": "FreeMarkerFriend",
       "properties": {
-        "freemarkerPlus.spring.enabled": {
+        "freeMarkerFriend.spring.enabled": {
           "type": "boolean",
           "default": true,
           "description": "Ativa a integração estática com projetos Spring Boot (controllers, modelo e configuração)."
         },
-        "freemarkerPlus.spring.extraModelAttributes": {
+        "freeMarkerFriend.spring.extraModelAttributes": {
           "type": "array",
           "default": [],
           "description": "Attributes adicionais oferecidos em templates Spring quando não podem ser inferidos do código.",
@@ -107,7 +114,7 @@
             }
           }
         },
-        "freemarkerPlus.additionalTemplateRoots": {
+        "freeMarkerFriend.additionalTemplateRoots": {
           "type": "array",
           "items": {
             "type": "string"
@@ -119,8 +126,8 @@
     },
     "commands": [
       {
-        "command": "freemarkerPlus.enableEmmet",
-        "title": "FreeMarker++: Ativar Emmet para templates FTL"
+        "command": "freeMarkerFriend.enableEmmet",
+        "title": "FreeMarkerFriend: Ativar Emmet para templates FTL"
       }
     ]
   },
@@ -131,7 +138,7 @@
     "test": "npm run build && vitest run",
     "test:unit": "vitest run",
     "test:integration": "node scripts/integration-test.mjs",
-    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository"
+    "package": "npm run build && vsce package --no-dependencies"
   },
   "dependencies": {
     "vscode-languageclient": "^9.0.1",

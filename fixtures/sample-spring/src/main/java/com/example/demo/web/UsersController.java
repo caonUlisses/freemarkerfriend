@@ -13,7 +13,7 @@ public class UsersController {
 
   @ModelAttribute("siteName")
   public String siteName() {
-    return "FreeMarker++ Demo";
+    return "FreeMarkerFriend Demo";
   }
 
   @GetMapping("/users")

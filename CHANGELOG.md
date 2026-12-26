@@ -13,5 +13,5 @@ Primeira versão.
 - Integração estática com `spring-boot-starter-freemarker`: descoberta de projeto, configuração properties/YAML com perfis, mapeamento de controllers para views e attributes do modelo.
 - Completion de propriedades Java com inferência de tipos genéricos e variáveis de loop.
 - Go to definition para chamadas de macro (`<@alias.macro>`, `[@alias.macro]`, tags de fechamento e chamadas locais), argumentos nomeados, funções em expressões, aliases de namespace e caminhos de `#import`/`#include`.
-- Configurações `freemarkerPlus.spring.enabled`, `freemarkerPlus.spring.extraModelAttributes` e `freemarkerPlus.additionalTemplateRoots`.
-- Identidade de publicação `caonUlisses.freemarker-plus-plus`, ícone próprio (128×128) e banner escuro alinhado à identidade visual.
+- Configurações `freeMarkerFriend.spring.enabled`, `freeMarkerFriend.spring.extraModelAttributes` e `freeMarkerFriend.additionalTemplateRoots`.
+- Identidade de publicação `caonUlisses.freemarker-friend`, ícone próprio (128×128) e banner escuro alinhado à identidade visual.

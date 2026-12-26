@@ -56,9 +56,9 @@ function linkTarget(item: any): { filePath: string; line: number; lineText: stri
 }
 
 export async function run(): Promise<void> {
-  const extension = vscode.extensions.getExtension('caonUlisses.freemarker-plus-plus');
+  const extension = vscode.extensions.getExtension('caonUlisses.freemarker-friend');
   console.log('FTLPLUS: extension found');
-  assert.ok(extension, 'extensão FreeMarker++ não encontrada');
+  assert.ok(extension, 'extensão FreeMarkerFriend não encontrada');
   await extension.activate();
   assert.ok(extension.isActive, 'extensão não ativou');
   console.log('FTLPLUS: extension active');

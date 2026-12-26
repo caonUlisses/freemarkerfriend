@@ -1,6 +1,6 @@
 spring:
   application:
-    name: freemarker-plus-sample
+    name: freemarker-friend-sample
   freemarker:
     suffix: .ftl
     template-loader-path: classpath:/templates/
