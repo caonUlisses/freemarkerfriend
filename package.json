@@ -1,8 +1,8 @@
 {
   "name": "freemarker-friend",
   "displayName": "FreeMarkerFriend",
-  "description": "FreeMarker para Spring Boot: destaque de sintaxe (tags e colchetes), Emmet, autocomplete de macros e attributes do Model, e go to definition.",
-  "version": "0.1.0",
+  "description": "FreeMarker for Spring Boot: syntax highlighting (tags and brackets), Emmet, macro and Model attribute autocomplete, and go to definition.",
+  "version": "0.1.1",
   "publisher": "caonUlisses",
   "author": {
     "name": "Ulisses Caon"
@@ -86,12 +86,12 @@
         "freeMarkerFriend.spring.enabled": {
           "type": "boolean",
           "default": true,
-          "description": "Ativa a integração estática com projetos Spring Boot (controllers, modelo e configuração)."
+          "description": "Enables static integration with Spring Boot projects (controllers, model and configuration)."
         },
         "freeMarkerFriend.spring.extraModelAttributes": {
           "type": "array",
           "default": [],
-          "description": "Attributes adicionais oferecidos em templates Spring quando não podem ser inferidos do código.",
+          "description": "Extra attributes offered in Spring templates when they cannot be inferred from code.",
           "items": {
             "type": "object",
             "required": [
@@ -101,15 +101,15 @@
               "views": {
                 "type": "string",
                 "default": "**/*",
-                "description": "Glob relativo ao template, por exemplo users/** ou **/*."
+                "description": "Glob relative to the template, for example users/** or **/*."
               },
               "name": {
                 "type": "string",
-                "description": "Nome da variável no template."
+                "description": "Variable name in the template."
               },
               "type": {
                 "type": "string",
-                "description": "Tipo Java opcional, por exemplo com.example.User."
+                "description": "Optional Java type, for example com.example.User."
               }
             }
           }
@@ -120,14 +120,14 @@
             "type": "string"
           },
           "default": [],
-          "description": "Diretórios extras usados para resolver imports absolutos de templates."
+          "description": "Extra directories used to resolve absolute template imports."
         }
       }
     },
     "commands": [
       {
         "command": "freeMarkerFriend.enableEmmet",
-        "title": "FreeMarkerFriend: Ativar Emmet para templates FTL"
+        "title": "FreeMarkerFriend: Enable Emmet for FTL templates"
       }
     ]
   },

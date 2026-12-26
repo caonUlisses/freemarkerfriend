@@ -48,7 +48,7 @@ describe('syntax modes and auto detection', () => {
   it('auto mode ignores [= for tag detection and uses angle when the first tag is angle', () => {
     const settings: SyntaxSettings = { tagSyntax: 'auto', interpolationSyntax: 'square' };
     const r = repo({ 'a.ftl': '<#assign x=1>[=x]\n[#if x]text[/#if]' }, settings);
-    // O primeiro tag é <#assign>, então [#if] é texto na sintaxe angle.
+    // The first tag is <#assign>, so [#if] is text in angle syntax.
     const text = r.getText(`${ROOT}/a.ftl`)!;
     expect(parseTemplate(text, settings).syntax.tag).toBe('angle');
   });
@@ -58,7 +58,7 @@ describe('syntax modes and auto detection', () => {
     const r = repo({
       'angle.ftlh': '<#ftl>\n<#assign name="x">\n${na}\n[=na]'
     }, settings);
-    // Interpolação square: ${na} é texto; [=na] completa.
+    // Square interpolation: ${na} is text; [=na] completes.
     expect(labels(complete(r, 'angle.ftlh', '${na'))).toEqual([]);
     expect(labels(complete(r, 'angle.ftlh', '[=na'))).toContain('name');
   });
@@ -110,9 +110,9 @@ describe('imports and namespaces', () => {
       'two.ftl': '<#macro second/>',
       'page.ftl': '<#import "one.ftl" as ui>\n<@ui.>\n<#import "two.ftl" as ui>\n<@ui.>'
     });
-    const before = complete(r, 'page.ftl', '<@ui.'); // última ocorrência: second
+    const before = complete(r, 'page.ftl', '<@ui.'); // last occurrence: second
     expect(labels(before)).toEqual(['second']);
-    // Cursor no primeiro <@ui. (occurrence 0 do marcador "<@ui.")
+    // Cursor on the first <@ui. (occurrence 0 of the "<@ui." marker)
     const text = r.getText(`${ROOT}/page.ftl`)!;
     const firstOffset = text.indexOf('<@ui.') + '<@ui.'.length;
     const items = getCompletions(text, firstOffset, `${ROOT}/page.ftl`, { repository: r });
@@ -134,7 +134,7 @@ describe('imports and namespaces', () => {
     const r = repo({
       'form.ftl': '[#ftl]\n[#import "/spring.ftl" as spring]\n[@spring.]\n[=spring.]'
     }, settings);
-    // [=spring.] com interpolação square e import resolvido pelo catálogo embutido.
+    // [=spring.] with square interpolation and import resolved by the built-in catalog.
     const fns = complete(r, 'form.ftl', '[=spring.');
     expect(labels(fns)).toContain('contains');
     const macros = complete(r, 'form.ftl', '[@spring.');
@@ -257,8 +257,8 @@ public class DemoController {
   });
 });
 
-describe('inferência de tipos em loops', () => {
-  it('propaga Map<String, List<User>> por dois loops aninhados', async () => {
+describe('type inference in loops', () => {
+  it('propagates Map<String, List<User>> through two nested loops', async () => {
     const { buildTemplateBindings } = await import('../src/core/spring/bindings');
     const controller = `package p;
 import java.util.*;

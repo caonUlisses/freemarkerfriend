@@ -141,13 +141,13 @@ describe('completion: FTL core', () => {
     const repo = repoWith({ 'a.ftl': '<#\n' });
     const angle = complete(repo, 'a.ftl', '<#');
     const ifItem = angle.find(i => i.label === 'if')!;
-    expect(ifItem.insertText).toContain('if ${1:condicao}>');
+    expect(ifItem.insertText).toContain('if ${1:condition}>');
     expect(ifItem.insertText).toContain('</#if>');
 
     const repo2 = repoWith({ 'a.ftl': '[#\n' }, { settings: { tagSyntax: 'square', interpolationSyntax: 'square' } });
     const square = complete(repo2, 'a.ftl', '[#');
     expect(square.find(i => i.label === 'if')!.insertText).toContain('[/#if]');
-    expect(square.find(i => i.label === 'if')!.insertText).toContain('if ${1:condicao}]');
+    expect(square.find(i => i.label === 'if')!.insertText).toContain('if ${1:condition}]');
   });
 
   it('suggests built-ins after ?', () => {
@@ -211,7 +211,7 @@ describe('completion: FTL core', () => {
     const items = complete(repo, 'form.ftl', '<@spring.');
     expect(labels(items)).toContain('formInput');
     expect(labels(items)).toContain('message');
-    expect(labels(items)).not.toContain('contains'); // função, não macro
+    expect(labels(items)).not.toContain('contains'); // function, not a macro
     const fn = complete(repo, 'form.ftl', '<@spring.');
     void fn;
     const repo2 = repoWith({ 'form.ftl': '<#import "/spring.ftl" as spring>\n${spring.contains}' });

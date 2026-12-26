@@ -30,7 +30,7 @@ if (watch) {
     external: ['vscode']
   });
   await Promise.all([extensionCtx.watch(), serverCtx.watch()]);
-  console.log('Observando alterações...');
+  console.log('Watching for changes...');
 } else {
   await Promise.all([
     build({

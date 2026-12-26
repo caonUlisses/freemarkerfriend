@@ -1,11 +1,11 @@
 /**
- * Analisador Java leve, sem compilador, focado no que um controller Spring
- * precisa expor para templates: views retornadas e attributes do modelo.
+ * Lightweight Java analyzer without a compiler, focused on what a Spring
+ * controller needs to expose to templates: returned views and model attributes.
  *
- * Não é um parser Java completo. Ele tokeniza o arquivo (strings e comentários
- * são respeitados), percorre declarações de classes/métodos e extrai padrões
- * comuns de controllers. Em caso de sintaxe estranha, ignora o membro em vez
- * de falhar.
+ * This is not a full Java parser. It tokenizes the file (strings and comments
+ * are respected), walks class/method declarations and extracts common
+ * controller patterns. On unexpected syntax it skips the member instead of
+ * failing.
  */
 
 export interface JavaToken {
@@ -16,9 +16,9 @@ export interface JavaToken {
 }
 
 export interface AnnotationInfo {
-  /** Nome simples (sem pacote). */
+  /** Simple name (without package). */
   name: string;
-  /** Nome como escrito, possivelmente qualificado. */
+  /** Name as written, possibly qualified. */
   qualifiedName: string;
   args: JavaToken[];
 }
@@ -186,18 +186,18 @@ function simpleName(qualified: string): string {
 
 function decapitalize(name: string): string {
   if (!name) return name;
-  // Regra do java.beans.Introspector.decapitalize.
+  // java.beans.Introspector.decapitalize rule.
   if (name.length > 1 && name[0] === name[0].toUpperCase() && name[1] === name[1].toUpperCase()) return name;
   return name[0].toLowerCase() + name.slice(1);
 }
 
-/** Remove genéricos, arrays e pacote, devolvendo o nome simples do tipo. */
+/** Removes generics, arrays and package, returning the simple type name. */
 export function simpleTypeName(type: string | undefined): string | undefined {
   if (!type) return undefined;
   let t = type.trim();
-  // Remove anotações e varargs que possam ter sobrado.
+  // Removes annotations and varargs that may have been left over.
   t = t.replace(/@[\w.]+(\([^)]*\))?/g, '').trim();
-  // Corta genéricos no primeiro '<' de nível zero.
+  // Cuts generics at the first top-level '<'.
   let depth = 0;
   for (let i = 0; i < t.length; i++) {
     if (t[i] === '<') {
@@ -213,7 +213,7 @@ export function simpleTypeName(type: string | undefined): string | undefined {
 }
 
 function annotationValue(ann: AnnotationInfo): string | undefined {
-  // @ModelAttribute("user") ou @ModelAttribute(value = "user")
+  // @ModelAttribute("user") or @ModelAttribute(value = "user")
   for (let i = 0; i < ann.args.length; i++) {
     const tok = ann.args[i];
     if (tok.type === 'string') return tok.value;
@@ -279,7 +279,7 @@ function parseAnnotations(tokens: JavaToken[], start: number): ParsedAnnotations
   const annotations: AnnotationInfo[] = [];
   let i = start;
   while (i < tokens.length && tokens[i].value === '@') {
-    // `@interface` é declaração, não anotação.
+    // `@interface` is a declaration, not an annotation.
     if (tokens[i + 1]?.value === 'interface') break;
     let j = i + 1;
     if (tokens[j]?.type !== 'ident') break;
@@ -316,13 +316,13 @@ function parseParamGroups(source: string, tokens: JavaToken[], start: number, en
   const params: ParamInfo[] = [];
   for (const group of groups) {
     if (!group.length) continue;
-    // Precisamos dos índices originais para extrair o texto do tipo.
+    // We need the original indexes to extract the type text.
     let gStart = tokens.indexOf(group[0]);
     const gEnd = gStart + group.length;
     const anns = parseAnnotations(tokens, gStart);
     gStart = anns.next;
     while (gStart < gEnd && MODIFIERS.has(tokens[gStart].value)) gStart++;
-    // Último identificador é o nome do parâmetro (ignora `[]` após o nome).
+    // The last identifier is the parameter name (ignores `[]` after the name).
     let nameIndex = -1;
     for (let k = gEnd - 1; k >= gStart; k--) {
       if (tokens[k].type === 'ident') {
@@ -382,7 +382,7 @@ function parseTypeDecl(
     while (i < bodyClose && tokens[i].value === ';') i++;
     if (i >= bodyClose) break;
 
-    // Coleta anotações e modificadores.
+    // Collect annotations and modifiers.
     const startAnns = parseAnnotations(tokens, i);
     let anns = startAnns.annotations;
     let j = startAnns.next;
@@ -391,7 +391,7 @@ function parseTypeDecl(
 
     const first = tokens[j].value;
     if (first === 'class' || first === 'interface' || first === 'enum' || first === 'record') {
-      // Tipo aninhado: ignora o corpo inteiro.
+      // Nested type: skip the entire body.
       const open = findNextValue(tokens, j + 1, bodyClose, '{');
       if (open === -1) break;
       const close = findMatching(tokens, open, '{', '}');
@@ -407,8 +407,8 @@ function parseTypeDecl(
     }
 
     const declStart = j;
-    // Encontra o primeiro delimitador de nível zero: '(' método/construtor,
-    // '=' ou ';' campo.
+    // Finds the first top-level delimiter: '(' method/constructor,
+    // '=' or ';' field.
     let k = declStart;
     let delim = '';
     while (k < bodyClose) {
@@ -428,7 +428,7 @@ function parseTypeDecl(
     if (delim === '(') {
       const nameTok = tokens[k - 1];
       if (!nameTok || nameTok.type !== 'ident') {
-        // Algo inesperado: avança até o próximo ';' ou bloco.
+        // Unexpected token: advance to the next ';' or block.
         const next = findNextValue(tokens, k, bodyClose, ';');
         i = next === -1 ? bodyClose : next + 1;
         continue;
@@ -438,7 +438,7 @@ function parseTypeDecl(
       if (closeParen === -1) break;
       const params = parseParamGroups(source, tokens, k + 1, closeParen);
       let after = closeParen + 1;
-      // Pula throws / cláusulas até '{' ou ';'.
+      // Skips throws clauses until '{' or ';'.
       while (after < bodyClose && tokens[after].value !== '{' && tokens[after].value !== ';') after++;
       let bodyStart = -1;
       let bodyEnd = -1;
@@ -451,11 +451,11 @@ function parseTypeDecl(
         i = after < bodyClose ? after + 1 : bodyClose;
       }
       if (methodName === name) {
-        // Construtor.
+        // Constructor.
         continue;
       }
       let returnType = sliceText(source, tokens, declStart, k - 1);
-      // Remove anotações que façam parte do tipo (raro) e modificadores.
+      // Removes annotations that are part of the type (rare) and modifiers.
       returnType = returnType.replace(/@[\w.]+(\([^)]*\))?/g, '').replace(/^(?:public|protected|private|static|final|abstract|synchronized|native|default)\s+/g, '').trim();
       const info: JavaMethodInfo = {
         name: methodName,
@@ -472,21 +472,21 @@ function parseTypeDecl(
     }
 
     if (delim === '=' || delim === ';') {
-      // Campo: nome é o último identificador antes do delimitador.
+      // Field: the name is the last identifier before the delimiter.
       let nameIdx = k - 1;
       while (nameIdx >= declStart && tokens[nameIdx].type !== 'ident') nameIdx--;
       if (nameIdx >= declStart) {
         const fieldName = tokens[nameIdx].value;
         let typeEnd = nameIdx;
-        // Suporta `int a[]`: remove colchetes após o nome do tipo.
+        // Supports `int a[]`: strips brackets after the type name.
         const type = sliceText(source, tokens, declStart, typeEnd);
         const field: FieldInfo = { name: fieldName, type, annotations: anns };
         if (delim === '=') {
-          // Captura constante string simples.
+          // Captures a simple string constant.
           if (tokens[k + 1]?.type === 'string' && tokens[k + 2]?.value === ';') {
             field.stringConstant = tokens[k + 1].value;
           }
-          // Pula inicializador até ';' de nível zero.
+          // Skips initializer to the top-level ';'.
           let p = k + 1;
           let paren = 0;
           let brace = 0;
@@ -516,12 +516,12 @@ function parseTypeDecl(
       continue;
     }
 
-    // Bloco desconhecido.
+    // Unknown block.
     const close = findMatching(tokens, k, '{', '}');
     i = close === -1 ? bodyClose : close + 1;
   }
 
-  // Getters viram propriedades.
+  // Getters become properties.
   for (const method of classInfo.methods) {
     if (method.params.length !== 0) continue;
     if (/^get[A-Z_]/.test(method.name) && method.name.length > 3) {
@@ -546,8 +546,8 @@ function parseTypeDecl(
     if (isMapping) continue;
     const attrs = extractModelAttributes(ctx, draft, constants);
     for (const attr of attrs) classAttributes.push(attr);
-    // Método @ModelAttribute que retorna um objeto: Spring adiciona o retorno
-    // ao modelo. Métodos void/Model só contribuem via addAttribute.
+    // A @ModelAttribute method returning an object: Spring adds the return
+    // value to the model. void/Model methods only contribute via addAttribute.
     const simpleRet = simpleTypeName(draft.info.returnType);
     if (simpleRet && !MODEL_TYPES.has(simpleRet) && simpleRet !== 'void' && simpleRet !== 'ModelAndView') {
       classAttributes.push({
@@ -607,8 +607,8 @@ function methodVarTypes(params: ParamInfo[]): Map<string, string> {
 }
 
 /**
- * Procura declarações locais `Tipo nome =` (incluindo genéricos e arrays)
- * para inferir o tipo de variáveis passadas a addAttribute.
+ * Finds local declarations `Type name =` (including generics and arrays)
+ * to infer the type of variables passed to addAttribute.
  */
 function addLocalVarTypes(source: string, tokens: JavaToken[], start: number, end: number, map: Map<string, string>): void {
   let i = start;
@@ -622,7 +622,7 @@ function addLocalVarTypes(source: string, tokens: JavaToken[], start: number, en
       i++;
       continue;
     }
-    // Tenta interpretar uma declaração de tipo: Ident[.Ident]*[<...>][[]...] nome (=|;|:|,)
+    // Try to parse a type declaration: Ident[.Ident]*[<...>][[]...] name (=|;|:|,)
     let j = i + 1;
     while (tokens[j]?.value === '.' && tokens[j + 1]?.type === 'ident') j += 2;
     if (tokens[j]?.value === '<') {
@@ -652,8 +652,8 @@ function addLocalVarTypes(source: string, tokens: JavaToken[], start: number, en
       i++;
       continue;
     }
-    // Evita falsos positivos em expressões como `foo bar` (não é declaração
-    // válida em Java, mas garante que o tipo não seja uma chamada).
+    // Avoids false positives in expressions like `foo bar` (not a valid Java
+    // declaration, but ensures the type is not a call).
     if (tokens[j - 1]?.value === ')') {
       i++;
       continue;
@@ -691,7 +691,7 @@ function extractViews(
   } else if (returnSimple === 'ModelAndView') {
     for (let i = draft.bodyOpen + 1; i < draft.bodyClose; i++) {
       if (tokens[i].type !== 'ident' || tokens[i].value !== 'new') continue;
-      // O nome pode ser qualificado: new org...ModelAndView(...)
+      // The name may be qualified: new org...ModelAndView(...)
       let p = i + 1;
       let typeName = tokens[p]?.value ?? '';
       while (tokens[p + 1]?.value === '.') {
@@ -715,7 +715,7 @@ function simpleExprType(expr: JavaToken[], varTypes: Map<string, string>): strin
       type += expr[i].value;
       i++;
       if (expr[i]?.value === '<') {
-        // Pula genéricos do construtor.
+        // Skips constructor generics.
         const close = findMatching(expr, i, '<', '>');
         if (close === -1) break;
         i = close + 1;
@@ -737,7 +737,7 @@ function extractModelAttributes(
   const { tokens } = ctx;
   const attrs: RawModelAttribute[] = [];
   const varTypes = new Map<string, string>();
-  // Campos da classe também podem ser passados para addAttribute.
+  // Class fields can also be passed to addAttribute.
   for (const field of ctx.classInfo.fields) varTypes.set(field.name, field.type);
   for (const p of draft.info.params) varTypes.set(p.name, p.type);
   addLocalVarTypes(ctx.source, tokens, draft.bodyOpen + 1, draft.bodyClose, varTypes);
@@ -747,7 +747,7 @@ function extractModelAttributes(
     if (tok.type !== 'ident') continue;
     if (tok.value !== 'addAttribute' && tok.value !== 'addObject') continue;
     if (tokens[i + 1]?.value !== '(') continue;
-    // Garante que é uma chamada de método (`x.addAttribute` ou `this.addAttribute`).
+    // Ensures this is a method call (`x.addAttribute` or `this.addAttribute`).
     if (tokens[i - 1]?.value !== '.') continue;
     const close = findMatching(tokens, i + 1, '(', ')');
     if (close === -1) continue;
@@ -776,7 +776,7 @@ function extractModelAttributes(
   return attrs;
 }
 
-/** Extrai informações de um arquivo Java. */
+/** Extracts information from a Java file. */
 export function parseJavaFile(source: string, filePath = ''): JavaFileInfo {
   const tokens = tokenizeJava(source);
   const file: JavaFileInfo = { path: filePath, packageName: '', imports: [], classes: [] };
@@ -798,7 +798,7 @@ export function parseJavaFile(source: string, filePath = ''): JavaFileInfo {
 
   for (let i = 0; i < tokens.length; i++) {
     if (tokens[i].value !== 'import') continue;
-    // Ignora `import` dentro de membros (não existe em Java).
+    // Ignores `import` inside members (it does not exist in Java).
     let j = i + 1;
     if (tokens[j]?.value === 'static') j++;
     let imp = '';
@@ -809,7 +809,7 @@ export function parseJavaFile(source: string, filePath = ''): JavaFileInfo {
     if (imp) file.imports.push(imp);
   }
 
-  // Percorre declarações de topo.
+  // Walk top-level declarations.
   let depth = 0;
   let lastBoundary = 0;
   for (let i = 0; i < tokens.length; i++) {
@@ -825,12 +825,12 @@ export function parseJavaFile(source: string, filePath = ''): JavaFileInfo {
     }
     if (depth !== 0) continue;
     if (v !== 'class' && v !== 'record' && v !== 'interface' && v !== 'enum') continue;
-    // `Foo.class` não é declaração.
+    // `Foo.class` is not a declaration.
     if (tokens[i - 1]?.value === '.') continue;
     const nameTok = tokens[i + 1];
     if (!nameTok || nameTok.type !== 'ident') continue;
 
-    // Anotações do tipo: tudo entre o último limite de topo e a declaração.
+    // Type annotations: everything between the last top-level boundary and the declaration.
     const typeAnnotations: AnnotationInfo[] = [];
     for (let a = lastBoundary; a < i; a++) {
       if (tokens[a].value === '@') {

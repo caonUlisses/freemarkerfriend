@@ -6,7 +6,7 @@ export interface TypeContext {
 }
 
 export interface ResolvedType {
-  /** Nome qualificado quando a classe foi encontrada no índice. */
+  /** Qualified name when the class was found in the index. */
   fqn?: string;
   name: string;
   display: string;
@@ -30,7 +30,7 @@ function stripAnnotations(type: string): string {
   return type.replace(/@[\w.]+(?:\([^)]*\))?\s*/g, '').replace(/\bfinal\s+/g, '').trim();
 }
 
-/** Faz o parse de um tipo Java textual, incluindo genéricos aninhados e arrays. */
+/** Parses a textual Java type, including nested generics and arrays. */
 export interface ParsedType {
   base: string;
   args: ParsedType[];
@@ -40,12 +40,12 @@ export interface ParsedType {
 export function parseTypeString(raw: string): ParsedType {
   let text = stripAnnotations(raw).replace(/\.\.\.$/, '').trim();
   let arrayDims = 0;
-  // Arrays no estilo `String[]` (e também após o nome, já removidos pelo parser).
+  // Arrays in `String[]` style (also after the name, already removed by the parser).
   while (/\[\s*\]$/.test(text)) {
     arrayDims++;
     text = text.replace(/\[\s*\]$/, '').trim();
   }
-  // Remove wildcard `? extends X` / `? super X`.
+  // Removes wildcard `? extends X` / `? super X`.
   text = text.replace(/^\?\s+(?:extends|super)\s+/, '').trim();
 
   let depth = 0;
@@ -113,7 +113,7 @@ export class JavaTypeIndex {
       const simple = clean.slice(clean.lastIndexOf('.') + 1);
       return this.bySimple.get(simple)?.find(c => c.fqn === clean) ?? this.uniqueBySimple(simple);
     }
-    // Import explícito.
+    // Explicit import.
     for (const imp of context.imports) {
       if (imp.endsWith(`.${clean}`) && !imp.endsWith('.*')) {
         const found = this.byFqn.get(imp);
@@ -128,7 +128,7 @@ export class JavaTypeIndex {
         if (found) return found;
       }
     }
-    // Mesmo pacote.
+    // Same package.
     if (context.packageName) {
       const samePkg = this.byFqn.get(`${context.packageName}.${clean}`);
       if (samePkg) return samePkg;
@@ -176,7 +176,7 @@ export class JavaTypeIndex {
     return type.arrayDims === 0 && MAP_NAMES.has(type.name);
   }
 
-  /** Tipo dos itens de uma sequência/coleção/array. */
+  /** Item type of a sequence/collection/array. */
   elementType(type: ResolvedType): ResolvedType | undefined {
     if (type.arrayDims > 0) {
       return { ...type, arrayDims: type.arrayDims - 1, display: type.display.replace(/\[\]$/, '') };
@@ -196,7 +196,7 @@ export class JavaTypeIndex {
     if (!cls) return [];
     const context: TypeContext = { packageName: cls.packageName, imports: cls.imports };
     const byName = new Map<string, ResolvedProperty>();
-    // Ordem de preferência: getter, componente de record, campo.
+    // Preference order: getter, record component, field.
     for (const prop of cls.properties) {
       const existing = byName.get(prop.name);
       if (existing) {

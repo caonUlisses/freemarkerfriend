@@ -75,7 +75,7 @@ async function openAndComplete(file: string, marker: string, occurrence = -1) {
 }
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'ftlplus-lsp-'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'fmfriend-lsp-'));
 });
 
 afterEach(async () => {
@@ -83,7 +83,7 @@ afterEach(async () => {
     await connection?.sendRequest('shutdown');
     await connection?.sendNotification('exit');
   } catch {
-    // ignora
+    // ignore
   }
   connection?.dispose();
   proc?.kill();
@@ -226,26 +226,26 @@ public class User {
     const closing: any = await requestDefinition('</@components.form');
     expect(closing[0].targetUri).toBe(componentsUri);
 
-    // Argumento nomeado: fieldName -> parâmetro da macro.
+    // Named argument: fieldName -> macro parameter.
     const namedArg: any = await requestDefinition('<@components.formField fieldName', 0);
     expect(namedArg).toHaveLength(1);
     expect(namedArg[0].targetUri).toBe(componentsUri);
     const paramLine = componentsText.split('\n')[namedArg[0].targetSelectionRange.start.line];
     expect(paramLine.slice(namedArg[0].targetSelectionRange.start.character, namedArg[0].targetSelectionRange.end.character)).toBe('fieldName');
 
-    // Alias aponta para a diretiva #import no próprio arquivo.
+    // Alias points to the #import directive in the current file.
     const alias: any = await requestDefinition('<@components', 0);
     expect(alias[0].targetUri).toBe(uri);
     const aliasLine = text.split('\n')[alias[0].targetSelectionRange.start.line];
     expect(aliasLine.slice(alias[0].targetSelectionRange.start.character, alias[0].targetSelectionRange.end.character)).toBe('components');
 
-    // Caminho do import abre o template importado.
+    // Import path opens the imported template.
     const imported: any = await requestDefinition('../layout/signup.ftl');
     expect(imported[0].targetUri).toBe(pathToFileURL(layout).href);
 
-    // Template de origem aberto com edição não salva: a posição deve refletir o editor.
+    // Source template open with an unsaved edit: the position must reflect the editor.
     const componentsPath = path.join(root, 'src/main/resources/templates/components/components.ftl');
-    const edited = `<#-- comentário inserido sem salvar -->\n${componentsText}`;
+    const edited = `<#-- comment inserted without saving -->\n${componentsText}`;
     await connection.sendNotification('textDocument/didOpen', {
       textDocument: { uri: componentsUri, languageId: 'ftl', version: 1, text: edited }
     });

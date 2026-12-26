@@ -7,16 +7,16 @@ export type NamespaceMemberKind = 'macro' | 'function' | 'variable' | 'namespace
 
 export interface DefinitionLocation {
   filePath: string;
-  /** Faixa do construct completo (por exemplo, o tag de abertura da macro). */
+  /** Range of the full construct (for example, the macro opening tag). */
   start: number;
   end: number;
-  /** Faixa precisa do nome do símbolo. */
+  /** Precise range of the symbol name. */
   nameStart: number;
   nameEnd: number;
 }
 
 export interface ImportDeclarationLocation {
-  /** Arquivo que contém a diretiva #import. */
+  /** File containing the #import directive. */
   filePath: string;
   tagStart: number;
   tagEnd: number;
@@ -24,7 +24,7 @@ export interface ImportDeclarationLocation {
   aliasEnd: number;
   pathStart: number;
   pathEnd: number;
-  /** Arquivo de destino resolvido, quando houver. */
+  /** Resolved target file, when available. */
   targetPath?: string;
 }
 
@@ -35,28 +35,28 @@ export interface NamespaceMember {
   hasNested?: boolean;
   description?: string;
   sourcePath?: string;
-  /** Localização da definição, para macros/funções de arquivos do workspace. */
+  /** Definition location for macros/functions from workspace files. */
   definition?: DefinitionLocation;
-  /** Onde este namespace foi importado (presente em kind === 'namespace'). */
+  /** Where this namespace was imported (present when kind === 'namespace'). */
   importDeclaration?: ImportDeclarationLocation;
-  /** Presente quando kind === 'namespace'. */
+  /** Present when kind === 'namespace'. */
   namespace?: Namespace;
 }
 
 export type Namespace = Map<string, NamespaceMember>;
 
 export interface ResolvedImport {
-  /** Caminho absoluto do template, quando encontrado no workspace. */
+  /** Absolute template path, when found in the workspace. */
   path?: string;
-  /** Nome de um namespace embutido, como `/spring.ftl`. */
+  /** Name of a built-in namespace, such as `/spring.ftl`. */
   builtin?: string;
 }
 
 export interface RepositoryOptions {
-  /** Diretórios que funcionam como raiz de classpath para imports absolutos. */
+  /** Directories acting as classpath roots for absolute imports. */
   templateRoots: string[];
   syntaxSettings?: SyntaxSettings;
-  /** Configuração de sintaxe por arquivo; sobrepõe syntaxSettings. */
+  /** Per-file syntax settings; overrides syntaxSettings. */
   syntaxSettingsForPath?: (filePath: string) => SyntaxSettings | undefined;
 }
 
@@ -80,9 +80,9 @@ function normalizeImportPath(p: string): string {
 }
 
 /**
- * Repositório em memória de templates, responsável por analisar arquivos e
- * resolver namespaces de import. Não toca no disco: o servidor LSP fornece o
- * mapa de caminhos absolutos para conteúdo.
+ * In-memory template repository responsible for analyzing files and
+ * resolving import namespaces. It does not touch disk: the LSP server provides
+ * the map of absolute paths to content.
  */
 export class TemplateRepository {
   private analyses = new Map<string, { text: string; analysis: TemplateAnalysis }>();
@@ -134,8 +134,8 @@ export class TemplateRepository {
   }
 
   /**
-   * Resolve o caminho de um import. Imports relativos partem do diretório do
-   * template atual; imports iniciados por `/` partem das raízes de classpath.
+   * Resolves an import path. Relative imports start from the current template
+   * directory; imports starting with `/` start from the classpath roots.
    */
   resolveImport(importPath: string, fromPath: string): ResolvedImport | undefined {
     if (!importPath) return undefined;
@@ -158,16 +158,16 @@ export class TemplateRepository {
       return { builtin: builtinKey };
     }
     if (normalized === 'spring.ftl') {
-      // spring.ftl normalmente é importado como `/spring.ftl`; aceitamos a
-      // forma relativa quando não existe arquivo local com esse nome.
+      // spring.ftl is usually imported as `/spring.ftl`; accept the relative
+      // form when no local file with that name exists.
       return { builtin: '/spring.ftl' };
     }
     return undefined;
   }
 
   /**
-   * Namespace exportado por um template: macros, funções, variáveis de
-   * namespace e imports (recursivamente, com proteção contra ciclos).
+   * Namespace exported by a template: macros, functions, namespace variables
+   * and imports (recursively, with cycle protection).
    */
   getTemplateNamespace(filePath: string, stack: Set<string> = new Set()): Namespace | undefined {
     if (stack.has(filePath)) return new Map();
@@ -188,7 +188,7 @@ export class TemplateRepository {
         definition: {
           filePath,
           start: macro.start,
-          // O tag de abertura da macro/função, não o corpo inteiro.
+          // The macro/function opening tag, not the entire body.
           end: macro.bodyStart,
           nameStart: macro.nameStart,
           nameEnd: macro.nameEnd
@@ -237,7 +237,7 @@ export class TemplateRepository {
     return namespace;
   }
 
-  /** Namespace referenciado por um import a partir de um template. */
+  /** Namespace referenced by an import from a template. */
   getImportedNamespace(importPath: string, fromPath: string, stack: Set<string> = new Set()): Namespace | undefined {
     const resolved = this.resolveImport(importPath, fromPath);
     if (!resolved) return undefined;
@@ -247,9 +247,9 @@ export class TemplateRepository {
   }
 
   /**
-   * Namespace de um alias de import declarado no template atual. Quando
-   * `offset` é informado, considera apenas imports executados antes da
-   * posição (o último antes do cursor vence).
+   * Namespace of an import alias declared in the current template. When
+   * `offset` is provided, only imports executed before that position are
+   * considered (the last one before the cursor wins).
    */
   getAliasNamespace(alias: string, fromPath: string, offset?: number): Namespace | undefined {
     const analysis = this.getAnalysis(fromPath);
@@ -263,7 +263,7 @@ export class TemplateRepository {
     return this.getImportedNamespace(found, fromPath);
   }
 
-  /** Caminhos relativos de todos os templates disponíveis para completion. */
+  /** Relative paths of all templates available for completion. */
   templateSuggestions(fromPath: string): string[] {
     const suggestions = new Set<string>();
     const fromDir = path.dirname(fromPath);
@@ -290,7 +290,7 @@ export class TemplateRepository {
     const analysis = this.getAnalysis(fromPath);
     if (!analysis) return [];
     const result: { alias: string; namespace: Namespace }[] = [];
-    // Último alias executado antes do cursor vence.
+    // The last alias executed before the cursor wins.
     const byAlias = new Map<string, string>();
     for (const imp of analysis.imports) {
       if (offset !== undefined && imp.tagStart > offset) continue;

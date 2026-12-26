@@ -1,17 +1,19 @@
 # Changelog
 
-## 0.1.0
+## 0.1.1
 
-Primeira versão.
+First public release as FreeMarkerFriend.
 
-- Linguagem `ftl` para `.ftl`, `.ftlh` e `.ftlx`, com gramática TextMate para tags em ângulo e colchetes, interpolações `$ {}`, `# {}` e `[=...]`, built-ins, macros, comentários e HTML embutido.
-- Injeção de FTL dentro de atributos HTML.
-- Emmet habilitado por padrão para `ftl → html`, com comando para reativar o mapeamento.
-- Servidor LSP com autocomplete de diretivas, built-ins, variáveis, macros, funções, namespaces e caminhos de import.
-- Suporte completo a `<#import ...>` e `[#import ...]`, incluindo imports encadeados, ciclos, aliases e catálogo embutido de `/spring.ftl`.
-- Resolução de sintaxe por cabeçalho `#ftl`, configuração do Spring e `auto_detect`; interpolação legacy, dollar e square bracket.
-- Integração estática com `spring-boot-starter-freemarker`: descoberta de projeto, configuração properties/YAML com perfis, mapeamento de controllers para views e attributes do modelo.
-- Completion de propriedades Java com inferência de tipos genéricos e variáveis de loop.
-- Go to definition para chamadas de macro (`<@alias.macro>`, `[@alias.macro]`, tags de fechamento e chamadas locais), argumentos nomeados, funções em expressões, aliases de namespace e caminhos de `#import`/`#include`.
-- Configurações `freeMarkerFriend.spring.enabled`, `freeMarkerFriend.spring.extraModelAttributes` e `freeMarkerFriend.additionalTemplateRoots`.
-- Identidade de publicação `caonUlisses.freemarker-friend`, ícone próprio (128×128) e banner escuro alinhado à identidade visual.
+- FreeMarkerFriend branding (`caonUlisses.freemarker-friend`), new logo and 128×128 icon, dark marketplace banner, and GitHub repository/homepage metadata.
+- Full English documentation, UI messages, settings descriptions, completion documentation and examples.
+- `ftl` language for `.ftl`, `.ftlh` and `.ftlx`, with a TextMate grammar for angle and square-bracket tags, `$ {}`, `# {}` and `[=...]` interpolations, built-ins, macros, comments and embedded HTML.
+- FTL injection inside HTML attributes.
+- Emmet enabled by default for `ftl → html`, with a command to restore the mapping.
+- LSP server with autocomplete for directives, built-ins, variables, macros, functions, namespaces and import paths.
+- Full support for `<#import ...>` and `[#import ...]`, including chained imports, cycles, aliases and a built-in `/spring.ftl` catalog.
+- Syntax resolution by `#ftl` header, Spring configuration and `auto_detect`; legacy, dollar and square-bracket interpolation.
+- Static integration with `spring-boot-starter-freemarker`: project discovery, properties/YAML configuration with profiles, controller-to-view mapping and model attributes.
+- Java property completion with generic type and loop variable inference.
+- Go to definition for macro calls (`<@alias.macro>`, `[@alias.macro]`, closing tags and local calls), named arguments, functions in expressions, namespace aliases and `#import`/`#include` paths.
+- Settings `freeMarkerFriend.spring.enabled`, `freeMarkerFriend.spring.extraModelAttributes` and `freeMarkerFriend.additionalTemplateRoots`.
+- Publishing identity `caonUlisses.freemarker-friend`, custom 128×128 icon and dark banner matching the visual identity.

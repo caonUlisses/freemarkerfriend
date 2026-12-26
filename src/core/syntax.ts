@@ -1,13 +1,13 @@
 /**
- * Resolução do modo de sintaxe efetivo de um template FreeMarker.
+ * Resolution of the effective syntax mode of a FreeMarker template.
  *
- * O FreeMarker tem duas dimensões independentes:
- *  - tag syntax: angle (`<#if>`), square (`[#if]`) ou auto_detect;
- *  - interpolation syntax: legacy (`${}` e `#{}`), dollar (`${}`) ou square (`[=]`).
+ * FreeMarker has two independent dimensions:
+ *  - tag syntax: angle (`<#if>`), square (`[#if]`) or auto_detect;
+ *  - interpolation syntax: legacy (`${}` and `#{}`), dollar (`${}`) or square (`[=]`).
  *
- * Um cabeçalho `#ftl` fixa a tag syntax (a do próprio cabeçalho). Sem cabeçalho,
- * vale a configuração; em `auto_detect` o primeiro tag decide. A sintaxe de
- * interpolação nunca é autodetectada.
+ * An `#ftl` header fixes the tag syntax (the one used by the header itself).
+ * Without a header, configuration applies; in `auto_detect` the first tag decides.
+ * Interpolation syntax is never auto-detected.
  */
 
 export type TagSyntaxSetting = 'auto' | 'angle' | 'square';
@@ -25,7 +25,7 @@ export interface ResolvedSyntax {
   interpolation: InterpolationSyntax;
   tagSetting: TagSyntaxSetting;
   detectedBy: SyntaxDetection;
-  /** true quando a configuração é auto_detect e nenhum tag foi encontrado ainda. */
+  /** true when configuration is auto_detect and no tag has been found yet. */
   tagUndecided: boolean;
 }
 
@@ -37,8 +37,8 @@ export const DEFAULT_SYNTAX_SETTINGS: SyntaxSettings = {
 const LEADING_IGNORABLE = /^[\uFEFF\s]*/;
 
 /**
- * Detecta um cabeçalho ftl no início do template. O cabeçalho deve ser a
- * primeira coisa não-branca do arquivo e seu delimitador define a sintaxe.
+ * Detects an ftl header at the start of the template. The header must be the
+ * first non-whitespace content in the file, and its delimiter defines the syntax.
  */
 export function detectFtlHeader(text: string): ResolvedTagSyntax | undefined {
   const start = text.match(LEADING_IGNORABLE)?.[0].length ?? 0;
@@ -48,10 +48,10 @@ export function detectFtlHeader(text: string): ResolvedTagSyntax | undefined {
   return undefined;
 }
 
-/** Procura o primeiro tag (não interpolação) que decide o auto_detect. */
+/** Finds the first tag (not interpolation) that decides auto_detect. */
 export function findFirstTagSyntax(text: string): ResolvedTagSyntax | undefined {
-  // Ignora `[=` porque é interpolação, não tag. `</` e `[/` são de fechamento,
-  // mas um fechamento sem abertura também revela a sintaxe.
+  // Ignores `[=` because it is interpolation, not a tag. `</` and `[/` are closing
+  // delimiters, but a closing tag without an opening one also reveals the syntax.
   const match = /[<\[](?=[#@/])/.exec(text);
   if (!match) return undefined;
   return match[0] === '<' ? 'angle' : 'square';
@@ -141,8 +141,8 @@ export function resolveSyntax(text: string, settings: SyntaxSettings = DEFAULT_S
     };
   }
 
-  // Sem tags ainda: usamos angle como fallback visual, mas sinalizamos que o
-  // estilo do primeiro abridor digitado é que decidirá a sintaxe.
+  // No tags yet: use angle as a visual fallback, but signal that the style of
+  // the first typed opener will decide the syntax.
   return {
     tag: 'angle',
     interpolation: settings.interpolationSyntax,

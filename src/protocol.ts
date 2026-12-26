@@ -1,10 +1,10 @@
-/** Tipos compartilhados entre a extensão (cliente) e o servidor LSP. */
+/** Types shared between the extension (client) and the LSP server. */
 
 export interface ExtraModelAttributeSetting {
-  /** Glob relativo ao template (por exemplo `users` seguido de barra e dois asteriscos). */
+  /** Glob relative to the template (for example `users`, a slash and two asterisks). */
   views?: string;
   name: string;
-  /** Tipo Java opcional, por exemplo `com.example.User`. */
+  /** Optional Java type, for example `com.example.User`. */
   type?: string;
 }
 

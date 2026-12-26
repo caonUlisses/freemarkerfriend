@@ -5,7 +5,7 @@ import { JavaTypeIndex, ResolvedType } from './types';
 export interface ModelAttribute {
   name: string;
   type?: ResolvedType;
-  /** Ex.: `com.example.UsersController#list` ou "configuração". */
+  /** E.g. `com.example.UsersController#list` or "configuration". */
   origin: string;
   source: 'add-attribute' | 'model-attribute-param' | 'model-attribute-method' | 'extra';
 }
@@ -26,8 +26,8 @@ export interface BindingProject {
 }
 
 /**
- * Converte controllers em bindings template → attributes. Uma view `users/list`
- * com sufixo `.ftl` corresponde a `<templateRoot>/users/list.ftl`.
+ * Converts controllers into template → attributes bindings. A `users/list` view
+ * with suffix `.ftl` corresponds to `<templateRoot>/users/list.ftl`.
  */
 export function buildTemplateBindings(project: BindingProject): TemplateBinding[] {
   const index = new JavaTypeIndex(project.javaFiles);

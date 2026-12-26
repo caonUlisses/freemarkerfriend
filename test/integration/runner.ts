@@ -15,7 +15,7 @@ function positionAt(text: string, offset: number): vscode.Position {
 
 async function completionLabels(uri: vscode.Uri, text: string, marker: string): Promise<string[]> {
   const at = text.indexOf(marker);
-  assert.notStrictEqual(at, -1, `marker não encontrado: ${marker}`);
+  assert.notStrictEqual(at, -1, `marker not found: ${marker}`);
   const position = positionAt(text, at + marker.length);
   for (let attempt = 0; attempt < 40; attempt++) {
     const result = await vscode.commands.executeCommand<any>(
@@ -32,7 +32,7 @@ async function completionLabels(uri: vscode.Uri, text: string, marker: string): 
 
 async function definitionAt(uri: vscode.Uri, text: string, marker: string): Promise<any[]> {
   const at = text.indexOf(marker);
-  assert.notStrictEqual(at, -1, `marcador não encontrado: ${marker}`);
+  assert.notStrictEqual(at, -1, `marker not found: ${marker}`);
   const position = positionAt(text, at + marker.length);
   for (let attempt = 0; attempt < 40; attempt++) {
     const result = await vscode.commands.executeCommand<any[]>(
@@ -57,86 +57,86 @@ function linkTarget(item: any): { filePath: string; line: number; lineText: stri
 
 export async function run(): Promise<void> {
   const extension = vscode.extensions.getExtension('caonUlisses.freemarker-friend');
-  console.log('FTLPLUS: extension found');
-  assert.ok(extension, 'extensão FreeMarkerFriend não encontrada');
+  console.log('FRIEND: extension found');
+  assert.ok(extension, 'FreeMarkerFriend extension not found');
   await extension.activate();
-  assert.ok(extension.isActive, 'extensão não ativou');
-  console.log('FTLPLUS: extension active');
+  assert.ok(extension.isActive, 'extension did not activate');
+  console.log('FRIEND: extension active');
 
   const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-  assert.ok(root, 'workspace de fixture não aberto');
+  assert.ok(root, 'fixture workspace not open');
   const listPath = path.join(root, 'src/main/resources/templates/users/list.ftl');
   const text = fs.readFileSync(listPath, 'utf8');
   const doc = await vscode.workspace.openTextDocument(listPath);
-  assert.strictEqual(doc.languageId, 'ftl', 'arquivo .ftl deve ser associado à linguagem ftl');
+  assert.strictEqual(doc.languageId, 'ftl', '.ftl file must be associated with the ftl language');
   await vscode.window.showTextDocument(doc);
 
   const props = await completionLabels(doc.uri, text, '${user.');
-  assert.ok(props.includes('name'), `completion de propriedade deveria conter name; recebido: ${props.slice(0, 10)}`);
-  assert.ok(props.includes('address'), 'completion de propriedade deveria conter address');
-  console.log('FTLPLUS: property completion ok', props.slice(0, 6).join(','));
+  assert.ok(props.includes('name'), `property completion should contain name; received: ${props.slice(0, 10)}`);
+  assert.ok(props.includes('address'), 'property completion should contain address');
+  console.log('FRIEND: property completion ok', props.slice(0, 6).join(','));
 
   const variables = await completionLabels(doc.uri, text, '${');
-  assert.ok(variables.includes('siteName'), `completion deveria conter siteName; recebido: ${variables.slice(0, 10)}`);
-  console.log('FTLPLUS: spring attr completion ok', variables.slice(0, 8).join(','));
+  assert.ok(variables.includes('siteName'), `completion should contain siteName; received: ${variables.slice(0, 10)}`);
+  console.log('FRIEND: spring attr completion ok', variables.slice(0, 8).join(','));
 
   const macros = await completionLabels(doc.uri, text, '<@ui.');
-  assert.ok(macros.includes('card') && macros.includes('badge'), `completion deveria conter card e badge; recebido: ${macros.slice(0, 10)}`);
-  console.log('FTLPLUS: macro namespace completion ok', macros.slice(0, 6).join(','));
+  assert.ok(macros.includes('card') && macros.includes('badge'), `completion should contain card and badge; received: ${macros.slice(0, 10)}`);
+  console.log('FRIEND: macro namespace completion ok', macros.slice(0, 6).join(','));
 
-  // Go to definition: <@ui.card ...> -> <#macro card> em fragments/ui.ftl.
+  // Go to definition: <@ui.card ...> -> <#macro card> in fragments/ui.ftl.
   const uiPath = path.join(root, 'src/main/resources/templates/fragments/ui.ftl');
   const cardDefs = await definitionAt(doc.uri, text, '<@ui.card');
-  assert.ok(cardDefs.length > 0, 'go to definition de <@ui.card> não retornou destino');
+  assert.ok(cardDefs.length > 0, 'go to definition for <@ui.card> returned no target');
   const cardTarget = linkTarget(cardDefs[0]);
-  assert.strictEqual(cardTarget.filePath, uiPath, `destino deveria ser ui.ftl; recebido: ${cardTarget.filePath}`);
-  assert.ok(cardTarget.lineText.includes('<#macro card'), `destino deveria ser a macro card; linha: ${cardTarget.lineText}`);
-  console.log('FTLPLUS: macro go-to-definition ok', `${path.basename(cardTarget.filePath)}:${cardTarget.line}`);
+  assert.strictEqual(cardTarget.filePath, uiPath, `target should be ui.ftl; received: ${cardTarget.filePath}`);
+  assert.ok(cardTarget.lineText.includes('<#macro card'), `target should be the card macro; line: ${cardTarget.lineText}`);
+  console.log('FRIEND: macro go-to-definition ok', `${path.basename(cardTarget.filePath)}:${cardTarget.line}`);
 
-  // Argumento nomeado: kind="muted" -> parâmetro kind da macro badge.
+  // Named argument: kind="muted" -> kind parameter of the badge macro.
   const argDefs = await definitionAt(doc.uri, text, '<@ui.badge text=user.email kind');
-  assert.ok(argDefs.length > 0, 'go to definition do argumento nomeado não retornou destino');
+  assert.ok(argDefs.length > 0, 'go to definition for the named argument returned no target');
   const argTarget = linkTarget(argDefs[0]);
-  assert.strictEqual(argTarget.filePath, uiPath, 'destino do argumento deveria ser ui.ftl');
-  assert.ok(argTarget.lineText.includes('<#macro badge'), `destino do argumento deveria ser a macro badge; linha: ${argTarget.lineText}`);
-  console.log('FTLPLUS: named argument go-to-definition ok', `${path.basename(argTarget.filePath)}:${argTarget.line}`);
+  assert.strictEqual(argTarget.filePath, uiPath, 'argument target should be ui.ftl');
+  assert.ok(argTarget.lineText.includes('<#macro badge'), `argument target should be the badge macro; line: ${argTarget.lineText}`);
+  console.log('FRIEND: named argument go-to-definition ok', `${path.basename(argTarget.filePath)}:${argTarget.line}`);
 
-  // Função importada em expressão: ${ui.initials(user.name)} -> <#function initials>.
+  // Imported function in an expression: ${ui.initials(user.name)} -> <#function initials>.
   const fnDefs = await definitionAt(doc.uri, text, '${ui.initials');
-  assert.ok(fnDefs.length > 0, 'go to definition de função não retornou destino');
+  assert.ok(fnDefs.length > 0, 'go to definition for the function returned no target');
   const fnTarget = linkTarget(fnDefs[0]);
-  assert.strictEqual(fnTarget.filePath, uiPath, 'destino da função deveria ser ui.ftl');
-  assert.ok(fnTarget.lineText.includes('<#function initials'), `destino deveria ser a função initials; linha: ${fnTarget.lineText}`);
-  console.log('FTLPLUS: function go-to-definition ok', `${path.basename(fnTarget.filePath)}:${fnTarget.line}`);
+  assert.strictEqual(fnTarget.filePath, uiPath, 'function target should be ui.ftl');
+  assert.ok(fnTarget.lineText.includes('<#function initials'), `target should be the initials function; line: ${fnTarget.lineText}`);
+  console.log('FRIEND: function go-to-definition ok', `${path.basename(fnTarget.filePath)}:${fnTarget.line}`);
 
-  // Caminho do import -> arquivo importado.
+  // Import path -> imported file.
   const importDefs = await definitionAt(doc.uri, text, '../fragments/ui.ftl');
-  assert.ok(importDefs.length > 0, 'go to definition do caminho de import não retornou destino');
-  assert.strictEqual(linkTarget(importDefs[0]).filePath, uiPath, 'import deveria abrir fragments/ui.ftl');
-  console.log('FTLPLUS: import path go-to-definition ok');
+  assert.ok(importDefs.length > 0, 'go to definition for the import path returned no target');
+  assert.strictEqual(linkTarget(importDefs[0]).filePath, uiPath, 'import should open fragments/ui.ftl');
+  console.log('FRIEND: import path go-to-definition ok');
 
-  // Sintaxe de colchetes no fixture square.ftlh.
+  // Square-bracket syntax in the square.ftlh fixture.
   const squarePath = path.join(root, 'src/main/resources/templates/square.ftlh');
   const squareText = fs.readFileSync(squarePath, 'utf8');
   const squareDoc = await vscode.workspace.openTextDocument(squarePath);
   await vscode.window.showTextDocument(squareDoc);
   const squareMacros = await completionLabels(squareDoc.uri, squareText, '[@ui.');
   assert.ok(squareMacros.includes('badge') && squareMacros.includes('card'), `completion square deveria conter badge e card; recebido: ${squareMacros.slice(0, 10)}`);
-  console.log('FTLPLUS: square syntax completion ok', squareMacros.slice(0, 6).join(','));
+  console.log('FRIEND: square syntax completion ok', squareMacros.slice(0, 6).join(','));
 
   const squareDefs = await definitionAt(squareDoc.uri, squareText, '[@ui.badge');
-  assert.ok(squareDefs.length > 0, 'go to definition em sintaxe de colchetes não retornou destino');
+  assert.ok(squareDefs.length > 0, 'go to definition in square syntax returned no target');
   const squareTarget = linkTarget(squareDefs[0]);
-  assert.strictEqual(squareTarget.filePath, uiPath, 'destino square deveria ser ui.ftl');
-  assert.ok(squareTarget.lineText.includes('<#macro badge'), `destino square deveria ser a macro badge; linha: ${squareTarget.lineText}`);
-  console.log('FTLPLUS: square syntax go-to-definition ok', `${path.basename(squareTarget.filePath)}:${squareTarget.line}`);
+  assert.strictEqual(squareTarget.filePath, uiPath, 'square target should be ui.ftl');
+  assert.ok(squareTarget.lineText.includes('<#macro badge'), `square target should be the badge macro; line: ${squareTarget.lineText}`);
+  console.log('FRIEND: square syntax go-to-definition ok', `${path.basename(squareTarget.filePath)}:${squareTarget.line}`);
 
-  // Emmet: o default de configuração deve mapear ftl para html.
+  // Emmet: the configuration default must map ftl to html.
   const emmet = vscode.workspace.getConfiguration('emmet').get<Record<string, string>>('includeLanguages') ?? {};
   assert.strictEqual(emmet.ftl, 'html', `emmet.includeLanguages.ftl deveria ser html; recebido: ${JSON.stringify(emmet)}`);
-  console.log('FTLPLUS: emmet default mapping ok');
+  console.log('FRIEND: emmet default mapping ok');
 
-  // Expansão Emmet em um documento FTL.
+  // Emmet expansion in an FTL document.
   const scratch = await vscode.workspace.openTextDocument({ language: 'ftl', content: 'ul>li.item*2' });
   const editor = await vscode.window.showTextDocument(scratch);
   const fullRange = new vscode.Range(scratch.positionAt(0), scratch.positionAt(scratch.getText().length));
@@ -146,8 +146,8 @@ export async function run(): Promise<void> {
   await vscode.commands.executeCommand('emmet.expandAbbreviation');
   await sleep(200);
   const expanded = editor.document.getText();
-  assert.ok(expanded.includes('<ul>') && expanded.includes('<li class="item">'), `Emmet não expandiu a abreviação; texto: ${expanded}`);
-  console.log('FTLPLUS: emmet expansion ok');
+  assert.ok(expanded.includes('<ul>') && expanded.includes('<li class="item">'), `Emmet did not expand the abbreviation; text: ${expanded}`);
+  console.log('FRIEND: emmet expansion ok');
 }
 
 void vscode;

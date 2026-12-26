@@ -3,13 +3,13 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <title>Usuários · ${siteName}</title>
+  <title>Users · ${siteName}</title>
 </head>
 <body>
-  <h1>Usuários</h1>
+  <h1>Users</h1>
 
   <#if filter.active>
-    <p>Filtro ativo: ${filter.query?html}</p>
+    <p>Active filter: ${filter.query?html}</p>
   </#if>
 
   <#list users as user>

@@ -17,13 +17,13 @@ export interface OffsetRange {
 export type DefinitionKind = 'macro' | 'function' | 'import' | 'alias' | 'param';
 
 export interface DefinitionResult {
-  /** Arquivo de destino (absoluto). */
+  /** Target file (absolute). */
   filePath: string;
-  /** Faixa do construct de destino (tag de abertura ou diretiva de import). */
+  /** Range of the target construct (opening tag or import directive). */
   targetRange: OffsetRange;
-  /** Faixa precisa a selecionar no destino. */
+  /** Precise range to select in the target. */
   targetSelectionRange: OffsetRange;
-  /** Faixa do símbolo sob o cursor, usada para sublinhar no Ctrl+Click. */
+  /** Range of the symbol under the cursor, used to underline it on Ctrl+Click. */
   originSelectionRange: OffsetRange;
   kind: DefinitionKind;
 }
@@ -34,7 +34,7 @@ export interface DefinitionOptions {
 
 interface NameSegment {
   value: string;
-  /** Relativo ao início do nome completo (tag.nameStart). */
+  /** Relative to the start of the full name (tag.nameStart). */
   start: number;
   end: number;
 }
@@ -54,7 +54,7 @@ function splitName(name: string): NameSegment[] {
 function segmentAt(segments: NameSegment[], relativeOffset: number): { segment: NameSegment; index: number } | undefined {
   for (let i = 0; i < segments.length; i++) {
     const segment = segments[i];
-    // Inclui a borda final para que F12 com o cursor logo após o nome funcione.
+    // Include the end boundary so F12 with the cursor right after the name works.
     if (relativeOffset >= segment.start && relativeOffset <= segment.end) {
       return { segment, index: i };
     }
@@ -86,7 +86,7 @@ function macroResult(
 }
 
 function localSymbol(analysis: TemplateAnalysis, name: string, kind: 'macro' | 'function'): MacroDef | undefined {
-  // Em FreeMarker, a última definição com o mesmo nome vence no namespace.
+  // In FreeMarker, the last definition with the same name wins in the namespace.
   let found: MacroDef | undefined;
   for (const macro of analysis.macros) {
     if (macro.kind === kind && macro.name === name) found = macro;
@@ -188,7 +188,7 @@ function macroCallDefinition(
 
   const lastIndex = segments.length - 1;
 
-  // Cursor no nome da macro chamada (local ou no final de um namespace).
+  // Cursor on the called macro name (local or at the end of a namespace).
   if (hit.index === lastIndex) {
     const resolved = resolveCalledSymbol(analysis, tag.name, 'macro', offset, filePath, repository);
     if (!resolved) return undefined;
@@ -201,15 +201,15 @@ function macroCallDefinition(
     };
   }
 
-  // Cursor em um segmento de alias/namespace.
+  // Cursor on an alias/namespace segment.
   if (hit.index === 0) {
     const firstImport = effectiveImport(analysis, segments[0].value, offset);
     if (!firstImport) return undefined;
     return aliasImportResult(firstImport, filePath, origin);
   }
 
-  // Alias aninhado: segue os namespaces até o segmento clicado e usa a
-  // diretiva #import registrada no template que declarou o alias.
+  // Nested alias: walk namespaces up to the clicked segment and use the
+  // #import directive recorded in the template that declared the alias.
   const initial: Namespace | undefined = repository.getAliasNamespace(segments[0].value, filePath, offset);
   if (!initial) return undefined;
   let namespace: Namespace = initial;
@@ -234,8 +234,8 @@ interface NamedArgumentHit {
 }
 
 /**
- * Encontra um argumento nomeado (`nome=`) no nível de topo dos argumentos de
- * uma chamada de macro, se o cursor estiver sobre o nome do argumento.
+ * Finds a named argument (`name=`) at the top level of a macro call's
+ * arguments when the cursor is over the argument name.
  */
 function namedArgumentAt(raw: string, relativeOffset: number): NamedArgumentHit | undefined {
   let quote: string | undefined;
@@ -335,8 +335,8 @@ interface FunctionCallHit {
 }
 
 /**
- * Se o cursor estiver sobre o nome (ou alias) de uma chamada de função em
- * expressão — `foo(...)` ou `alias.foo(...)` — devolve o token e os segmentos.
+ * If the cursor is over the name (or alias) of a function call in an
+ * expression — `foo(...)` or `alias.foo(...)` — returns the token and segments.
  */
 function functionCallAt(text: string, from: number, to: number, offset: number): FunctionCallHit | undefined {
   if (offset < from || offset > to) return undefined;
@@ -353,7 +353,7 @@ function functionCallAt(text: string, from: number, to: number, offset: number):
 
   const raw = text.slice(start, end);
   if (!/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(raw)) return undefined;
-  if (text[start - 1] === '?') return undefined; // built-in, não definido pelo usuário
+  if (text[start - 1] === '?') return undefined; // built-in, not user-defined
 
   let p = end;
   while (p < to && /\s/.test(text[p])) p++;
@@ -447,7 +447,7 @@ function importTagDefinition(
 
   const resolved = repository.resolveImport(parsed.path, filePath);
   if (!resolved?.path) {
-    // Imports embutidos (/spring.ftl) não têm arquivo físico para abrir.
+    // Built-in imports (/spring.ftl) have no physical file to open.
     return undefined;
   }
   const origin = inPath ? { start: pathStart, end: pathEnd } : { start: aliasStart, end: aliasEnd };
@@ -455,12 +455,12 @@ function importTagDefinition(
 }
 
 /**
- * Resolve "Go to definition" para chamadas de macro (`<@alias.macro>`,
- * `[@alias.macro]`, tags de fechamento e chamadas locais), aliases de
- * namespace e caminhos de `#import`/`#include`.
+ * Resolves "Go to definition" for macro calls (`<@alias.macro>`,
+ * `[@alias.macro]`, closing tags and local calls), namespace aliases and
+ * `#import`/`#include` paths.
  *
- * Retorna `undefined` quando o cursor não está em um símbolo navegável ou
- * quando o destino não existe no workspace (por exemplo, spring.ftl embutido).
+ * Returns `undefined` when the cursor is not on a navigable symbol or when the
+ * target does not exist in the workspace (for example, embedded spring.ftl).
  */
 export function getDefinitions(
   text: string,
@@ -489,7 +489,7 @@ export function getDefinitions(
     if (tag.kind === 'macroCall') {
       const named = macroNamedArgumentDefinition(analysis, tag, text, offset, filePath, repository);
       if (named) return named;
-      // Valor de argumento pode conter chamada de função: title=components.fn(...)
+      // An argument value may contain a function call: title=components.fn(...)
       if (offset >= tag.argsStart && offset <= tag.argsEnd) {
         return functionDefinitionInExpression(
           analysis, text, tag.argsStart, tag.argsEnd, offset, filePath, repository
@@ -504,7 +504,7 @@ export function getDefinitions(
   }
 
   if (tag.kind === 'directive' && offset >= tag.argsStart && offset <= tag.argsEnd) {
-    // Expressões em argumentos de diretivas: <#if components.isActive(user)>
+    // Expressions in directive arguments: <#if components.isActive(user)>
     return functionDefinitionInExpression(
       analysis, text, tag.argsStart, tag.argsEnd, offset, filePath, repository
     );

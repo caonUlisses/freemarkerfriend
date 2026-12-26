@@ -51,9 +51,9 @@ export interface SpringGlobalVariable {
 export interface CompletionOptions {
   repository: TemplateRepository;
   javaTypes?: JavaTypeIndex;
-  /** Attributes do modelo disponíveis para um caminho de template. */
+  /** Model attributes available for a template path. */
   modelAttributesForTemplate?: (templatePath: string) => ModelAttribute[];
-  /** Variáveis globais expostas pelo Spring (Request, Session etc.). */
+  /** Global variables exposed by Spring (Request, Session, etc.). */
   springGlobals?: SpringGlobalVariable[] | ((templatePath: string) => SpringGlobalVariable[]);
 }
 
@@ -109,15 +109,15 @@ function completeTag(
 
   const style = analysis.syntax.tag;
   const nameRegion = text.slice(tag.nameStart, offset);
-  // Após `<# ` (sem nome) ainda estamos preenchendo o nome; o espaço é
-  // substituído junto com o texto digitado.
+  // After `<# ` (no name yet) we are still filling in the name; the space is
+  // replaced together with the typed text.
   if (!tag.name && /^\s*$/.test(nameRegion)) {
     if (tag.kind === 'directive') {
       return completeDirectiveName('', tag.nameStart, offset, style);
     }
     return completeMacroName(analysis, '', tag, offset, filePath, options);
   }
-  // Região do nome: sem espaços e apenas caracteres válidos de nome/caminho.
+  // Name region: no whitespace and only valid name/path characters.
   const inNameRegion = offset <= tag.nameEnd || /^[\w$@.]*$/.test(nameRegion);
   if (inNameRegion && /^[\w$@.]*$/.test(nameRegion)) {
     if (tag.kind === 'directive') {
@@ -126,7 +126,7 @@ function completeTag(
     return completeMacroName(analysis, nameRegion, tag, offset, filePath, options);
   }
 
-  // Argumentos de tags.
+  // Tag arguments.
   if (tag.kind === 'directive' && (tag.name === 'import' || tag.name === 'include')) {
     return completeImportPath(tag, text, offset, filePath, options);
   }
@@ -219,7 +219,7 @@ function completeMacroName(
   }
 
   const typed = nameRegion;
-  // Macros locais.
+  // Local macros.
   for (const macro of analysis.macros) {
     if (macro.kind !== 'macro' || !macro.name) continue;
     const member: NamespaceMember = {
@@ -234,7 +234,7 @@ function completeMacroName(
       kind: 'function',
       insertText: macroCallSnippet(member, macro.name, style),
       insertTextFormat: 'snippet',
-      detail: 'macro local',
+      detail: 'local macro',
       documentation: macroDocumentation(member),
       sortText: `0_${macro.name}`,
       replaceStart: offset - typed.length,
@@ -242,7 +242,7 @@ function completeMacroName(
     });
   }
 
-  // Macros de namespaces importados, ofertadas já com o alias.
+  // Macros from imported namespaces, offered with their alias already included.
   for (const { alias, namespace } of repository.getAliases(filePath, offset)) {
     for (const member of namespace.values()) {
       if (member.kind !== 'macro') continue;
@@ -252,7 +252,7 @@ function completeMacroName(
         kind: 'function',
         insertText: macroCallSnippet(member, fullName, style),
         insertTextFormat: 'snippet',
-        detail: `macro importada · ${alias}`,
+        detail: `imported macro · ${alias}`,
         documentation: macroDocumentation(member),
         sortText: `2_${fullName}`,
         filterText: fullName,
@@ -277,7 +277,7 @@ function macroDocumentation(member: NamespaceMember): string {
   const lines: string[] = [];
   if (member.description) lines.push(member.description, '');
   lines.push(`${member.kind} ${member.name}(${params.join(', ')})`);
-  if (member.sourcePath) lines.push('', `Origem: ${member.sourcePath}`);
+  if (member.sourcePath) lines.push('', `Source: ${member.sourcePath}`);
   return lines.join('\n');
 }
 
@@ -320,7 +320,7 @@ function completeImportPath(
       continue;
     }
     if (ch === quote) {
-      // A string já foi fechada antes do cursor: não é mais caminho.
+      // The string is already closed before the cursor: no longer a path.
       return [];
     }
   }
@@ -338,7 +338,7 @@ function completeImportPath(
       replaceEnd: offset
     });
   }
-  // Evita variável não usada; mantém o typed apenas para clareza.
+  // Keeps `typed` referenced for clarity even though it is not used directly.
   void typed;
   return builder.items;
 }
@@ -378,14 +378,14 @@ function completeExpression(
   const prefix = text.slice(exprStart, offset);
   if (stringStateAt(text, exprStart, offset).inString) return [];
 
-  // Built-ins: `valor?`
+  // Built-ins: `value?`
   const builtinMatch = /\?([A-Za-z_][\w]*)?$/.exec(prefix);
   if (builtinMatch) {
     const typed = builtinMatch[1] ?? '';
     return builtinCandidates(typed, offset, BUILTINS);
   }
 
-  // Variáveis especiais: `.` no início de expressão/operador.
+  // Special variables: `.` at the start of an expression or after an operator.
   const specialMatch = /(^|[\s(,=+\-*/%!&|?:])\.\s*([A-Za-z_][\w]*)?$/.exec(prefix);
   if (specialMatch) {
     const typed = specialMatch[2] ?? '';
@@ -396,7 +396,7 @@ function completeExpression(
         kind: 'variable',
         insertText: special.name.slice(1),
         insertTextFormat: 'plain',
-        detail: 'variável especial',
+        detail: 'special variable',
         documentation: special.description,
         sortText: `3_${special.name}`,
         filterText: `.${special.name.slice(1)}`,
@@ -407,7 +407,7 @@ function completeExpression(
     return builder.items;
   }
 
-  // Cadeia `alias.membro`, `var.propriedade`.
+  // Chain `alias.member`, `var.property`.
   const memberMatch = /([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\.\s*([A-Za-z_$][\w$]*)?$/.exec(prefix);
   if (memberMatch) {
     const ownerSegments = memberMatch[1].split('.');
@@ -415,7 +415,7 @@ function completeExpression(
     return completeMemberChain(analysis, ownerSegments, typed, offset, filePath, options);
   }
 
-  // Não sugere variáveis onde o parser espera um nome, como `list xs as |`.
+  // Do not suggest variables where the parser expects a name, such as `list xs as |`.
   if (/\bas\s+[A-Za-z_$][\w$]*$/.test(prefix) || /\bas\s+$/.test(prefix)) {
     return [];
   }
@@ -445,14 +445,14 @@ function completeExpression(
     });
   }
 
-  // Namespaces importados também são valores utilizáveis em expressões.
+  // Imported namespaces are also values usable in expressions.
   for (const { alias } of options.repository.getAliases(filePath, offset)) {
     builder.add({
       label: alias,
       kind: 'module',
       insertText: alias,
       insertTextFormat: 'plain',
-      detail: 'namespace importado',
+      detail: 'imported namespace',
       sortText: `2_${alias}`,
       replaceStart: offset - typed.length,
       replaceEnd: offset
@@ -502,7 +502,7 @@ function completeMemberChain(
   const builder = new CompletionBuilder();
   const base = ownerSegments[0];
 
-  // 1) Namespace importado: alias.membro[.membro]
+  // 1) Imported namespace: alias.member[.member]
   if (repository.getAliasNamespace(base, filePath, offset)) {
     const namespace = resolveNamespaceChain(ownerSegments, filePath, repository, offset);
     if (!namespace) return [];
@@ -514,7 +514,7 @@ function completeMemberChain(
           kind: 'module',
           insertText: `${member.name}.`,
           insertTextFormat: 'plain',
-          detail: 'namespace importado',
+          detail: 'imported namespace',
           sortText: `2_${member.name}`,
           replaceStart: offset - typed.length,
           replaceEnd: offset
@@ -527,7 +527,7 @@ function completeMemberChain(
         kind: isFunction ? 'function' : 'variable',
         insertText: isFunction ? functionCallSnippet(member) : member.name,
         insertTextFormat: isFunction ? 'snippet' : 'plain',
-        detail: isFunction ? 'função importada' : 'valor importado',
+        detail: isFunction ? 'imported function' : 'imported value',
         documentation: macroDocumentation(member),
         sortText: `1_${member.name}`,
         replaceStart: offset - typed.length,
@@ -537,7 +537,7 @@ function completeMemberChain(
     return builder.items;
   }
 
-  // 2) Propriedades de um tipo Java conhecido.
+  // 2) Properties of a known Java type.
   if (!javaTypes) return [];
   let type = resolveVariableType(ownerSegments[0], analysis, offset, filePath, options, new Set());
   if (!type) return [];
@@ -546,14 +546,14 @@ function completeMemberChain(
     if (!type) return [];
   }
   for (const prop of javaTypes.propertiesOf(type)) {
-    const doc = prop.kind === 'getter' ? 'getter' : prop.kind === 'component' ? 'componente de record' : 'campo';
+    const doc = prop.kind === 'getter' ? 'getter' : prop.kind === 'component' ? 'record component' : 'field';
     builder.add({
       label: prop.name,
       kind: 'property',
       insertText: prop.name,
       insertTextFormat: 'plain',
       detail: `${prop.type.display} · ${doc}`,
-      documentation: `Propriedade \`${prop.name}\` de ${type.display} (${doc}).`,
+      documentation: `Property \`${prop.name}\` of ${type.display} (${doc}).`,
       sortText: `1_${prop.name}`,
       replaceStart: offset - typed.length,
       replaceEnd: offset
@@ -577,18 +577,18 @@ function collectVisibleVariables(
     result.push(info);
   };
 
-  // Locais: parâmetros, loops, assigns.
+  // Locals: parameters, loops, assigns.
   const locals = analysis.variables
     .filter(v => offset >= v.scopeStart && offset <= v.scopeEnd)
     .sort((a, b) => {
-      // Escopos menores (mais internos) primeiro.
+      // Smaller (more inner) scopes first.
       const sizeA = a.scopeEnd - a.scopeStart;
       const sizeB = b.scopeEnd - b.scopeStart;
       return sizeA - sizeB;
     });
   for (const v of locals) {
     const type = resolveVariableType(v.name, analysis, offset, filePath, options, new Set());
-    const detail = v.kind === 'loop' ? 'variável de loop' : v.kind === 'param' ? 'parâmetro' : 'variável';
+    const detail = v.kind === 'loop' ? 'loop variable' : v.kind === 'param' ? 'parameter' : 'variable';
     add({
       name: v.name,
       type,
@@ -598,7 +598,7 @@ function collectVisibleVariables(
     });
   }
 
-  // Globais do Spring (podem depender do projeto do template).
+  // Spring globals (may depend on the template project).
   const globals = typeof options.springGlobals === 'function'
     ? options.springGlobals(filePath)
     : options.springGlobals ?? [];
@@ -612,7 +612,7 @@ function collectVisibleVariables(
     });
   }
 
-  // Attributes do modelo Spring.
+  // Spring model attributes.
   for (const attr of getModelAttributes(filePath, options)) {
     add({
       name: attr.name,
@@ -633,8 +633,8 @@ function getModelAttributes(filePath: string, options: CompletionOptions): Model
 
 function modelAttributeDocumentation(attr: ModelAttribute): string {
   const lines: string[] = [];
-  if (attr.type) lines.push(`Tipo: \`${attr.type.display}\``);
-  lines.push(`Origem: ${attr.origin}`);
+  if (attr.type) lines.push(`Type: \`${attr.type.display}\``);
+  lines.push(`Source: ${attr.origin}`);
   return lines.join('\n');
 }
 
@@ -649,8 +649,8 @@ function resolveVariableType(
   if (!options.javaTypes) return undefined;
   const { javaTypes } = options;
 
-  // Variável de loop mais interna que contém a posição. Ela sombreia um
-  // attribute Spring com o mesmo nome.
+  // Innermost loop variable containing the position. It shadows a Spring
+  // attribute with the same name.
   const loops = analysis.variables
     .filter(v => v.name === name && v.kind === 'loop' &&
       offset >= v.scopeStart && offset <= v.scopeEnd)
@@ -662,7 +662,7 @@ function resolveVariableType(
     if (visiting.has(key)) return undefined;
     visiting.add(key);
     try {
-      // A expressão iterada é avaliada antes de a variável de loop existir.
+      // The iterated expression is evaluated before the loop variable exists.
       const sourceType = resolveExpressionChainType(
         loop.sourceExpr, analysis, Math.max(0, loop.scopeStart - 1), filePath, options, visiting
       );
@@ -701,11 +701,11 @@ function resolveExpressionChainType(
   return type;
 }
 
-/** Usado em testes e pelo servidor para validar um caminho de template. */
+/** Used in tests and by the server to validate a template path. */
 export function completionDebugInfo(text: string, offset: number, filePath: string, options: CompletionOptions): object {
   const analysis = parseTemplate(text, options.repository.settingsFor(filePath));
   return { syntax: analysis.syntax, macros: analysis.macros, imports: analysis.imports, found: constructAt(analysis, offset) };
 }
 
-// Mantém o tipo importado usado para clareza de API em chamadas externas.
+// Keeps imported types referenced for API clarity in external calls.
 export type { MacroDef, MacroParam, VariableDef };

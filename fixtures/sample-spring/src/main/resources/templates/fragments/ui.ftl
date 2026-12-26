@@ -1,4 +1,4 @@
-<#-- Componentes reutilizáveis do projeto. -->
+<#-- Reusable project components. -->
 <#macro badge text kind="info">
   <span class="badge badge-${kind}">${text?html}</span>
 </#macro>

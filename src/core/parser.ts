@@ -8,9 +8,9 @@ import {
 export interface TagInfo {
   kind: 'comment' | 'directive' | 'macroCall' | 'closingDirective' | 'closingMacro';
   name: string;
-  /** Início do construto, incluindo o delimitador de abertura. */
+  /** Start of the construct, including the opening delimiter. */
   start: number;
-  /** Fim exclusivo do construto. Em construtos incompletos vai até o fim do texto. */
+  /** Exclusive end of the construct. For incomplete constructs it runs to the end of the text. */
   end: number;
   nameStart: number;
   nameEnd: number;
@@ -35,7 +35,7 @@ export interface MacroParam {
   name: string;
   defaultValue?: string;
   variadic?: boolean;
-  /** Posição absoluta do nome no template de origem, quando conhecida. */
+  /** Absolute position of the name in the source template, when known. */
   nameStart?: number;
   nameEnd?: number;
 }
@@ -74,9 +74,9 @@ export interface VariableDef {
   kind: VariableKind;
   scopeStart: number;
   scopeEnd: number;
-  /** Expressão iterada, para variáveis de loop. */
+  /** Iterated expression, for loop variables. */
   sourceExpr?: string;
-  /** Índice da variável no loop (0 = item/chave, 1 = valor). */
+  /** Variable index in the loop (0 = item/key, 1 = value). */
   loopIndex?: number;
 }
 
@@ -87,7 +87,7 @@ export interface TemplateAnalysis {
   macros: MacroDef[];
   imports: ImportDecl[];
   variables: VariableDef[];
-  /** Pares abertura/fechamento de diretivas, por índice em `tags`. */
+  /** Directive opening/closing pairs, indexed by `tags` position. */
   pairs: Map<number, number>;
 }
 
@@ -157,8 +157,8 @@ interface ScanStringState {
 }
 
 function scanExpressionChar(ch: string, prev: string | undefined, state: ScanStringState): boolean {
-  // Retorna true se o caractere faz parte de uma string (e não deve ser
-  // interpretado como delimitador estrutural).
+  // Returns true if the character belongs to a string and must not be
+  // interpreted as a structural delimiter.
   if (state.quote) {
     if (state.escaped) {
       state.escaped = false;
@@ -182,7 +182,7 @@ function scanExpressionChar(ch: string, prev: string | undefined, state: ScanStr
   return false;
 }
 
-/** Procura o fechamento de uma interpolação respeitando strings e aninhamento. */
+/** Finds the closing delimiter of an interpolation, respecting strings and nesting. */
 function findInterpolationEnd(text: string, from: number, closer: '}' | ']'): number {
   let depth = 0;
   const state: ScanStringState = { raw: false, escaped: false };
@@ -202,9 +202,9 @@ function findInterpolationEnd(text: string, from: number, closer: '}' | ']'): nu
 }
 
 /**
- * Procura o fim de um tag de abertura. O delimitador só fecha fora de strings
- * e com parênteses/colchetes/chaves balanceados, para suportar argumentos como
- * `<#if (x > 0)>` e literais de sequência.
+ * Finds the end of an opening tag. The delimiter only closes outside strings
+ * and with balanced parentheses/brackets/braces, supporting arguments such as
+ * `<#if (x > 0)>` and sequence literals.
  */
 function findTagEnd(text: string, from: number, style: 'angle' | 'square'): number {
   let depth = 0;
@@ -214,7 +214,7 @@ function findTagEnd(text: string, from: number, style: 'angle' | 'square'): numb
     const ch = text[i];
     if (scanExpressionChar(ch, text[i - 1], state)) continue;
     if (style === 'angle' && ch === '-' && text[i + 1] === '>') {
-      // Lambda `x -> ...`: o `>` não fecha o tag.
+      // Lambda `x -> ...`: the `>` does not close the tag.
       i++;
       continue;
     }
@@ -288,7 +288,7 @@ function scanTemplate(text: string, syntax: ResolvedSyntax): { tags: TagInfo[]; 
       continue;
     }
 
-    // Tag FTL
+    // FTL tag
     const { kind, prefix } = candidate;
     const isOpening = kind === 'directive' || kind === 'macroCall';
     const p = i + prefix.length;
@@ -337,7 +337,7 @@ function scanTemplate(text: string, syntax: ResolvedSyntax): { tags: TagInfo[]; 
   return { tags, interpolations };
 }
 
-/** Índice do `>`/`]` de fechamento é procurado sem interpretar strings em tags de fechamento. */
+/** The closing `>`/`]` index is searched without interpreting strings in closing tags. */
 
 function pairBlocks(tags: TagInfo[]): Map<number, number> {
   const pairs = new Map<number, number>();
@@ -369,8 +369,8 @@ function stripWhitespaceWithOffsets(raw: string): { text: string; offset: number
 
 export function parseMacroParams(raw: string, baseOffset = 0): MacroParam[] {
   const params: MacroParam[] = [];
-  // Tokeniza respeitando strings e parênteses; parâmetros são separados por
-  // espaço ou vírgula. Defaults simples (`nome="x"`) são preservados.
+  // Tokenizes while respecting strings and parentheses; parameters are separated
+  // by whitespace or commas. Simple defaults (`name="x"`) are preserved.
   const tokens: { text: string; start: number }[] = [];
   let current = '';
   let currentStart = 0;
@@ -421,8 +421,8 @@ export function parseMacroParams(raw: string, baseOffset = 0): MacroParam[] {
       if (last) {
         last.defaultValue = last.defaultValue ? `${last.defaultValue} ${token.text}` : token.text;
       }
-      // Um default entre parênteses/strings é um token só; defaults com
-      // espaços são aproximados até que apareça um novo `nome=`.
+      // A default inside parentheses/strings is a single token; defaults with
+      // spaces are approximated until a new `name=` appears.
       if (/^[A-Za-z_$][\w$]*(?:=.*)?$/.test(token.text)) pendingDefault = false;
       continue;
     }
@@ -457,8 +457,8 @@ export interface ParsedImportArgs {
 }
 
 /**
- * Interpreta os argumentos de `#import`. Devolve offsets relativos ao início
- * de `raw` para permitir realce/completion mesmo com strings incompletas.
+ * Parses `#import` arguments. Returns offsets relative to the start of
+ * `raw` so highlighting/completion works even with incomplete strings.
  */
 export function parseImportArgs(raw: string): ParsedImportArgs {
   const result: ParsedImportArgs = {
@@ -497,7 +497,7 @@ export function parseImportArgs(raw: string): ParsedImportArgs {
   result.pathClosed = closed;
   if (!closed) return result;
 
-  // Fecha a string e procura `as alias`.
+  // Closes the string and looks for `as alias`.
   i++;
   const rest = raw.slice(i);
   const asMatch = /\bas\s+([A-Za-z_$][\w$]*)?/.exec(rest);
@@ -533,7 +533,7 @@ interface LoopVars {
 }
 
 function parseListVars(raw: string): LoopVars | undefined {
-  // Procura ` as ` fora de strings.
+  // Looks for ` as ` outside strings.
   let quote: string | undefined;
   let escaped = false;
   for (let i = 0; i < raw.length; i++) {
@@ -610,7 +610,7 @@ export function parseTemplate(text: string, settings: SyntaxSettings = DEFAULT_S
         bodyStart,
         bodyEnd
       });
-      // O nome da macro não é argumento; removemos o primeiro token dos params.
+      // The macro name is not an argument; remove the first token from params.
       const macro = macros[macros.length - 1];
       macro.params = macro.params.slice(1);
       for (const param of macro.params) {
@@ -622,8 +622,8 @@ export function parseTemplate(text: string, settings: SyntaxSettings = DEFAULT_S
     } else if (tag.name === 'import' || tag.name === 'include') {
       const parsed = parseImportArgs(rawArgs);
       if (tag.name === 'import' && parsed.pathClosed) {
-        // Import é registrado mesmo sem alias para que a análise saiba que o
-        // caminho existe; o alias vazio não cria namespace.
+        // An import is recorded even without an alias so analysis knows the
+        // path exists; an empty alias does not create a namespace.
         imports.push({
           path: parsed.path,
           alias: parsed.alias,
@@ -647,8 +647,8 @@ export function parseTemplate(text: string, settings: SyntaxSettings = DEFAULT_S
       const loopVars = parseListVars(rawArgs);
       if (loopVars) {
         const close = closingTagOf(i);
-        // A variável só existe no corpo do loop; a expressão iterada é
-        // avaliada no escopo externo.
+        // The variable only exists in the loop body; the iterated expression
+        // is evaluated in the outer scope.
         const scopeStart = tag.end;
         const scopeEnd = close ? close.start : text.length;
         loopVars.vars.forEach((name, loopIndex) => {
@@ -669,7 +669,7 @@ function parseMacroName(rawArgs: string): string {
   return match ? match[1] : '';
 }
 
-/** Construto FTL (tag ou interpolação) que contém a posição informada. */
+/** FTL construct (tag or interpolation) containing the given position. */
 export function constructAt(
   analysis: TemplateAnalysis,
   offset: number
@@ -687,7 +687,7 @@ export function constructAt(
   return undefined;
 }
 
-/** Posição do cursor dentro de um conjunto de tags/expressões? */
+/** Is the cursor position inside a set of tags/expressions? */
 export function isInTag(analysis: TemplateAnalysis, offset: number): boolean {
   return analysis.tags.some(t => offset > t.start && offset <= t.end) ||
     analysis.interpolations.some(t => offset > t.start && offset <= t.end);

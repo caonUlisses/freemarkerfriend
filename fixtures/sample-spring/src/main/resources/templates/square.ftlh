@@ -1,5 +1,5 @@
 [#ftl]
-[#-- Sintaxe de tags com colchetes; a interpolação continua ${...} (legacy). --]
+[#-- Square-bracket tag syntax; interpolation remains ${...} (legacy). --]
 [#import "fragments/ui.ftl" as ui]
 <ul>
   [#list topics as topic]

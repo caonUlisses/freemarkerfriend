@@ -21,7 +21,7 @@ const baseFiles = {
   'company/signup.ftl': `<#import "../layout/signup.ftl" as layout>
 <#import "../components/components.ftl" as components>
 <@layout.application title="Nova empresa">
-  <@components.form action="company" title="Cadastre sua empresa">
+  <@components.form action="company" title="Register your company">
     <@components.formField fieldName="taxId" entity="company" label="CPF/CNPJ" />
   </@components.form>
 </@layout.application>
@@ -51,7 +51,7 @@ function defAt(
 ) {
   const text = repo.getText(file)!;
   const at = occurrences(text, marker)[occurrence];
-  if (at === undefined) throw new Error(`marcador não encontrado: ${marker}`);
+  if (at === undefined) throw new Error(`marker not found: ${marker}`);
   return getDefinitions(text, at + cursorInMarker, file, { repository: repo });
 }
 
@@ -59,8 +59,8 @@ function nameRangeText(repo: TemplateRepository, file: string, range: { start: n
   return repo.getText(file)!.slice(range.start, range.end);
 }
 
-describe('go to definition: macros e imports', () => {
-  it('vai da chamada <@components.form> para a macro em components.ftl', () => {
+describe('go to definition: macros and imports', () => {
+  it('goes from the <@components.form> call to the macro in components.ftl', () => {
     const repo = makeRepo(baseFiles);
     const def = defAt(repo, PAGE, '<@components.form');
     expect(def).toBeDefined();
@@ -70,11 +70,11 @@ describe('go to definition: macros e imports', () => {
     expect(nameRangeText(repo, PAGE, def!.originSelectionRange)).toBe('form');
     const targetLine = repo.getText(COMPONENTS)!.slice(def!.targetSelectionRange.start);
     expect(targetLine.startsWith('form action title>')).toBe(true);
-    // targetRange cobre o tag de abertura <#macro form ...>, não o corpo.
+    // targetRange covers the opening tag <#macro form ...>, not the body.
     expect(nameRangeText(repo, COMPONENTS, def!.targetRange)).toBe('<#macro form action title>');
   });
 
-  it('funciona para outras macros, tags de fechamento e chamadas autocontidas', () => {
+  it('works for other macros, closing tags and self-closing calls', () => {
     const repo = makeRepo(baseFiles);
     const field = defAt(repo, PAGE, '<@components.formField');
     expect(field!.filePath).toBe(COMPONENTS);
@@ -86,7 +86,7 @@ describe('go to definition: macros e imports', () => {
     expect(nameRangeText(repo, COMPONENTS, closing!.targetSelectionRange)).toBe('form');
   });
 
-  it('funciona para macros locais', () => {
+  it('works for local macros', () => {
     const repo = makeRepo(baseFiles);
     const def = defAt(repo, PAGE, '<@local');
     expect(def).toBeDefined();
@@ -95,7 +95,7 @@ describe('go to definition: macros e imports', () => {
     expect(nameRangeText(repo, PAGE, def!.targetRange)).toBe('<#macro local>');
   });
 
-  it('a última definição de uma macro duplicada vence', () => {
+  it('the last definition of a duplicate macro wins', () => {
     const repo = makeRepo(baseFiles);
     const def = defAt(repo, PAGE, '<@components.dup');
     expect(def!.filePath).toBe(COMPONENTS);
@@ -103,7 +103,7 @@ describe('go to definition: macros e imports', () => {
     expect(repo.getText(COMPONENTS)!.slice(selectedAt, selectedAt + 40)).toContain('dup>second</#macro>');
   });
 
-  it('no alias do namespace, vai para a diretiva #import correspondente', () => {
+  it('on the namespace alias, goes to the corresponding #import directive', () => {
     const repo = makeRepo(baseFiles);
     const def = defAt(repo, PAGE, '<@components', 0, '<@components'.length);
     expect(def).toBeDefined();
@@ -114,7 +114,7 @@ describe('go to definition: macros e imports', () => {
     expect(nameRangeText(repo, PAGE, def!.originSelectionRange)).toBe('components');
   });
 
-  it('no caminho do #import, abre o template importado', () => {
+  it('on the #import path, opens the imported template', () => {
     const repo = makeRepo(baseFiles);
     const def = defAt(repo, PAGE, '../components/components.ftl', 0, '../components/components.ftl'.length);
     expect(def).toBeDefined();
@@ -124,7 +124,7 @@ describe('go to definition: macros e imports', () => {
     expect(nameRangeText(repo, PAGE, def!.originSelectionRange)).toBe('../components/components.ftl');
   });
 
-  it('no alias declarado no #import, abre o template importado', () => {
+  it('on the alias declared in #import, opens the imported template', () => {
     const repo = makeRepo(baseFiles);
     const importLine = '<#import "../components/components.ftl" as components>';
     const aliasOffset = importLine.lastIndexOf('components') + 'components'.length;
@@ -133,7 +133,7 @@ describe('go to definition: macros e imports', () => {
     expect(def!.kind).toBe('import');
   });
 
-  it('suporta sintaxe de colchetes, inclusive fechamento', () => {
+  it('supports square-bracket syntax, including closing tags', () => {
     const files = {
       ...baseFiles,
       'square.ftl': `[#ftl]\n[#import "components/components.ftl" as components]\n[@components.form action="x" title="y"]\n  body\n[/@components.form]\n`
@@ -153,8 +153,8 @@ describe('go to definition: macros e imports', () => {
   });
 });
 
-describe('go to definition: namespaces encadeados e redefinições', () => {
-  it('resolve macro e alias através de namespaces aninhados', () => {
+describe('go to definition: chained namespaces and redefinitions', () => {
+  it('resolves macro and alias through nested namespaces', () => {
     const files = {
       'fragments/icons.ftl': `<#macro close>close</#macro>`,
       'fragments/ui.ftl': `<#import "icons.ftl" as icons>\n<#macro button>btn</#macro>`,
@@ -169,7 +169,7 @@ describe('go to definition: namespaces encadeados e redefinições', () => {
     expect(macro!.filePath).toBe(icons);
     expect(nameRangeText(repo, icons, macro!.targetSelectionRange)).toBe('close');
 
-    // Cursor no segmento "icons": import declarado em ui.ftl.
+    // Cursor on the "icons" segment: import declared in ui.ftl.
     const alias = defAt(repo, page, '<@ui.icons', 0, '<@ui.icons'.length);
     expect(alias).toBeDefined();
     expect(alias!.kind).toBe('alias');
@@ -177,13 +177,13 @@ describe('go to definition: namespaces encadeados e redefinições', () => {
     expect(nameRangeText(repo, ui, alias!.targetSelectionRange)).toBe('icons');
     expect(nameRangeText(repo, ui, alias!.targetRange)).toBe('<#import "icons.ftl" as icons>');
 
-    // Cursor no alias raiz "ui": import no arquivo atual.
+    // Cursor on the root alias "ui": import in the current file.
     const rootAlias = defAt(repo, page, '<@ui', 0, '<@ui'.length);
     expect(rootAlias!.kind).toBe('alias');
     expect(rootAlias!.filePath).toBe(page);
   });
 
-  it('considera o alias em vigor na posição da chamada', () => {
+  it('uses the alias in effect at the call position', () => {
     const files = {
       'one.ftl': `<#macro first>1</#macro>`,
       'two.ftl': `<#macro second>2</#macro>`,
@@ -197,7 +197,7 @@ describe('go to definition: namespaces encadeados e redefinições', () => {
     const second = defAt(repo, page, '<@lib.second');
     expect(second!.filePath).toBe(`${ROOT}/two.ftl`);
 
-    // O alias do primeiro call aponta para o primeiro import.
+    // The alias of the first call points to the first import.
     const firstAlias = defAt(repo, page, '<@lib', 0, '<@lib'.length);
     expect(firstAlias!.filePath).toBe(page);
     expect(repo.getText(page)!.slice(firstAlias!.targetRange.start, firstAlias!.targetRange.end)).toBe('<#import "one.ftl" as lib>');
@@ -206,8 +206,8 @@ describe('go to definition: namespaces encadeados e redefinições', () => {
   });
 });
 
-describe('go to definition: casos sem destino', () => {
-  it('não retorna definição para macros do spring.ftl embutido, mas o alias aponta para o import', () => {
+describe('go to definition: cases without a target', () => {
+  it('returns no definition for built-in spring.ftl macros, but the alias points to the import', () => {
     const files = {
       'form.ftl': `<#import "/spring.ftl" as spring>\n<@spring.formInput "form.name"/>`
     };
@@ -219,9 +219,9 @@ describe('go to definition: casos sem destino', () => {
     expect(alias!.filePath).toBe(page);
   });
 
-  it('não retorna definição em argumentos, imports não resolvidos ou texto comum', () => {
+  it('returns no definition for arguments, unresolved imports or plain text', () => {
     const files = {
-      'page.ftl': `<#import "missing.ftl" as missing>\n<@components.form action="company" title="x"/>\n<@missing.macro/>\n<p>texto</p>`
+      'page.ftl': `<#import "missing.ftl" as missing>\n<@components.form action="company" title="x"/>\n<@missing.macro/>\n<p>text</p>`
     };
     const repo = makeRepo(files);
     const page = `${ROOT}/page.ftl`;
@@ -234,7 +234,7 @@ describe('go to definition: casos sem destino', () => {
     expect(getDefinitions(text, textOffset, page, { repository: repo })).toBeUndefined();
   });
 
-  it('ignora um import com alias redefinido que não resolve o nome chamado', () => {
+  it('ignores a redefined import alias that does not resolve the called name', () => {
     const files = {
       'one.ftl': `<#macro first>1</#macro>`,
       'page.ftl': `<#import "one.ftl" as lib>\n<@lib.first/>\n<#import "missing.ftl" as lib>\n<@lib.first/>`
@@ -242,12 +242,12 @@ describe('go to definition: casos sem destino', () => {
     const repo = makeRepo(files);
     const page = `${ROOT}/page.ftl`;
     expect(defAt(repo, page, '<@lib.first', 0)!.filePath).toBe(`${ROOT}/one.ftl`);
-    // A partir do segundo import, o alias aponta para um template inexistente.
+    // After the second import, the alias points to a missing template.
     expect(defAt(repo, page, '<@lib.first', 1)).toBeUndefined();
   });
 
-describe('go to definition: argumentos nomeados de macro', () => {
-  it('vai do nome do argumento para o parâmetro na definição da macro', () => {
+describe('go to definition: macro named arguments', () => {
+  it('goes from the argument name to the parameter in the macro definition', () => {
     const repo = makeRepo(baseFiles);
     const fieldName = defAt(repo, PAGE, '<@components.formField fieldName');
     expect(fieldName).toBeDefined();
@@ -267,7 +267,7 @@ describe('go to definition: argumentos nomeados de macro', () => {
     expect(nameRangeText(repo, COMPONENTS, action!.targetSelectionRange)).toBe('action');
   });
 
-  it('funciona para macros locais e sintaxe de colchetes', () => {
+  it('works for local macros and square-bracket syntax', () => {
     const files = {
       ...baseFiles,
       'square-args.ftl': `[#ftl]\n[#import "components/components.ftl" as components]\n[#macro local a b=""]\${a}[/#macro]\n[@local a="1" b="2"/]\n[@components.formField fieldName="x" entity="y"/]\n`
@@ -285,7 +285,7 @@ describe('go to definition: argumentos nomeados de macro', () => {
     expect(nameRangeText(repo, COMPONENTS, importedField!.targetSelectionRange)).toBe('fieldName');
   });
 
-  it('não resolve definição dentro do valor do argumento ou para parâmetro inexistente', () => {
+  it('does not resolve a definition inside an argument value or for a missing parameter', () => {
     const repo = makeRepo(baseFiles);
     const page = PAGE;
     const text = repo.getText(page)!;
@@ -301,7 +301,7 @@ describe('go to definition: argumentos nomeados de macro', () => {
   });
 });
 
-describe('go to definition: funções em expressões', () => {
+describe('go to definition: functions in expressions', () => {
   const files = {
     'fragments/icons.ftl': `<#function slug value><#return value></#function>`,
     'fragments/ui.ftl': `<#import "icons.ftl" as icons>\n<#function initials name>\n  <#return name>\n</#function>\n<#macro button>x</#macro>`,
@@ -315,7 +315,7 @@ describe('go to definition: funções em expressões', () => {
 <@ui.button title=ui.initials(user.name)/>`
   };
 
-  it('vai de chamadas locais e importadas para a definição da função', () => {
+  it('goes from local and imported calls to the function definition', () => {
     const repo = makeRepo(files);
     const page = `${ROOT}/page.ftl`;
     const ui = `${ROOT}/fragments/ui.ftl`;
@@ -340,7 +340,7 @@ describe('go to definition: funções em expressões', () => {
     expect(nameRangeText(repo, icons, nested!.targetSelectionRange)).toBe('slug');
   });
 
-  it('resolve funções dentro de argumentos de diretivas e de macros', () => {
+  it('resolves functions inside directive and macro arguments', () => {
     const repo = makeRepo(files);
     const page = `${ROOT}/page.ftl`;
     const ui = `${ROOT}/fragments/ui.ftl`;
@@ -352,31 +352,31 @@ describe('go to definition: funções em expressões', () => {
     expect(inMacroArg!.filePath).toBe(ui);
   });
 
-  it('no alias de uma chamada de função, vai para o import', () => {
+  it('on a function call alias, goes to the import', () => {
     const repo = makeRepo(files);
     const page = `${ROOT}/page.ftl`;
     const alias = defAt(repo, page, '${ui', 1, '${ui'.length);
-    // O first ${ui.initials} é a ocorrência 1 de "${ui" (a 0 é ${localFn... não contém "${ui").
+    // The first ${ui.initials} is occurrence 1 of "${ui" (occurrence 0 is ${localFn..., which does not contain "${ui").
     expect(alias).toBeDefined();
     expect(alias!.kind).toBe('alias');
     expect(alias!.filePath).toBe(page);
     expect(nameRangeText(repo, page, alias!.targetSelectionRange)).toBe('ui');
   });
 
-  it('não confunde macros, built-ins, strings ou referências sem chamada com funções', () => {
+  it('does not confuse macros, built-ins, strings or non-call references with functions', () => {
     const repo = makeRepo(files);
     const page = `${ROOT}/page.ftl`;
     const text = repo.getText(page)!;
-    // ui.button é uma macro, não uma função.
+    // ui.button is a macro, not a function.
     const macroRef = text.indexOf('${ui.button}') + '${ui.button'.length;
     expect(getDefinitions(text, macroRef, page, { repository: repo })).toBeUndefined();
-    // Sem parênteses não é chamada de função.
+    // Without parentheses it is not a function call.
     const plain = defAt(repo, page, '${ui.button', 0, '${ui.button'.length);
     expect(plain).toBeUndefined();
     // Built-in.
     const builtinText = '<#assign x = name?upper_case>';
     expect(getDefinitions(builtinText, builtinText.indexOf('upper_case') + 4, `${ROOT}/other.ftl`, { repository: repo })).toBeUndefined();
-    // String literal com aparência de chamada.
+    // String literal that looks like a call.
     const stringText = '${"localFn(x)"}';
     expect(getDefinitions(stringText, stringText.indexOf('localFn') + 2, page, { repository: repo })).toBeUndefined();
   });

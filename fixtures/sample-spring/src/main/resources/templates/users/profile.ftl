@@ -1,5 +1,5 @@
-<#-- O controller FormController mapeia a view "users/profile" (ModelAndView). -->
-<h1>Perfil de ${profile.name?html}</h1>
+<#-- FormController maps the "users/profile" view (ModelAndView). -->
+<h1>Profile of ${profile.name?html}</h1>
 <#if editing>
-  <p>Modo de edição ativo.</p>
+  <p>Edit mode is active.</p>
 </#if>

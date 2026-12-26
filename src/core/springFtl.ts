@@ -8,98 +8,98 @@ export interface SpringFtlEntry {
 }
 
 /**
- * Catálogo de `spring.ftl` (Spring Framework 5/6). O arquivo real fica dentro
- * de spring-webmvc, não no workspace; por isso as assinaturas são embutidas.
+ * Catalog of `spring.ftl` (Spring Framework 5/6). The real file lives inside
+ * spring-webmvc, not in the workspace, so the signatures are embedded here.
  */
 export const SPRING_FTL_ENTRIES: SpringFtlEntry[] = [
   {
     name: 'message', kind: 'macro', params: [{ name: 'code' }],
-    description: 'Resolve uma mensagem do MessageSource e escreve o texto.'
+    description: 'Resolves a MessageSource message and writes the text.'
   },
   {
     name: 'messageText', kind: 'macro', params: [{ name: 'code' }, { name: 'text' }],
-    description: 'Resolve uma mensagem com texto padrão.'
+    description: 'Resolves a message with a default text.'
   },
   {
     name: 'messageArgs', kind: 'macro', params: [{ name: 'code' }, { name: 'args' }],
-    description: 'Resolve uma mensagem com argumentos.'
+    description: 'Resolves a message with arguments.'
   },
   {
     name: 'messageArgsText', kind: 'macro', params: [{ name: 'code' }, { name: 'args' }, { name: 'text' }],
-    description: 'Resolve uma mensagem com argumentos e texto padrão.'
+    description: 'Resolves a message with arguments and default text.'
   },
   {
     name: 'url', kind: 'macro', params: [{ name: 'relativeUrl' }, { name: 'extra', variadic: true }],
-    description: 'Escreve uma URL relativa ao contexto da aplicação.'
+    description: 'Writes a URL relative to the application context.'
   },
   {
     name: 'bind', kind: 'macro', params: [{ name: 'path' }],
-    description: 'Vincula o status de um campo do formulário (define status/stringStatusValue).'
+    description: 'Binds a form field status (defines status/stringStatusValue).'
   },
   {
     name: 'bindEscaped', kind: 'macro', params: [{ name: 'path' }, { name: 'htmlEscape' }],
-    description: 'Como bind, com controle explícito de escape HTML.'
+    description: 'Like bind, with explicit HTML escaping control.'
   },
   {
     name: 'formInput', kind: 'macro',
     params: [{ name: 'path' }, { name: 'attributes', defaultValue: '""' }, { name: 'fieldType', defaultValue: '"text"' }],
-    description: 'Renderiza um input vinculado a um campo.'
+    description: 'Renders an input bound to a field.'
   },
   {
     name: 'formPasswordInput', kind: 'macro',
     params: [{ name: 'path' }, { name: 'attributes', defaultValue: '""' }],
-    description: 'Renderiza um input de senha vinculado.'
+    description: 'Renders a bound password input.'
   },
   {
     name: 'formHiddenInput', kind: 'macro',
     params: [{ name: 'path' }, { name: 'attributes', defaultValue: '""' }],
-    description: 'Renderiza um input hidden vinculado.'
+    description: 'Renders a bound hidden input.'
   },
   {
     name: 'formTextarea', kind: 'macro',
     params: [{ name: 'path' }, { name: 'attributes', defaultValue: '""' }],
-    description: 'Renderiza um textarea vinculado.'
+    description: 'Renders a bound textarea.'
   },
   {
     name: 'formSingleSelect', kind: 'macro',
     params: [{ name: 'path' }, { name: 'options' }, { name: 'attributes', defaultValue: '""' }],
-    description: 'Renderiza um select de escolha única.'
+    description: 'Renders a single-select dropdown.'
   },
   {
     name: 'formMultiSelect', kind: 'macro',
     params: [{ name: 'path' }, { name: 'options' }, { name: 'attributes', defaultValue: '""' }],
-    description: 'Renderiza um select de múltipla escolha.'
+    description: 'Renders a multi-select dropdown.'
   },
   {
     name: 'formRadioButtons', kind: 'macro',
     params: [{ name: 'path' }, { name: 'options' }, { name: 'separator', defaultValue: '""' }, { name: 'attributes', defaultValue: '""' }],
-    description: 'Renderiza radio buttons vinculados.'
+    description: 'Renders bound radio buttons.'
   },
   {
     name: 'formCheckboxes', kind: 'macro',
     params: [{ name: 'path' }, { name: 'options' }, { name: 'separator', defaultValue: '""' }, { name: 'attributes', defaultValue: '""' }],
-    description: 'Renderiza checkboxes vinculados.'
+    description: 'Renders bound checkboxes.'
   },
   {
     name: 'formCheckbox', kind: 'macro',
     params: [{ name: 'path' }, { name: 'attributes', defaultValue: '""' }],
-    description: 'Renderiza um único checkbox vinculado.'
+    description: 'Renders a single bound checkbox.'
   },
   {
     name: 'showErrors', kind: 'macro',
     params: [{ name: 'separator' }, { name: 'classOrStyle', defaultValue: '""' }],
-    description: 'Renderiza os erros do campo vinculado.'
+    description: 'Renders the errors of the bound field.'
   },
   {
     name: 'checkSelected', kind: 'macro', params: [{ name: 'value' }],
-    description: 'Auxiliar de seleção de opções.'
+    description: 'Option selection helper.'
   },
   {
     name: 'contains', kind: 'function', params: [{ name: 'list' }, { name: 'item' }],
-    description: 'Retorna true se a sequência contém o item.'
+    description: 'Returns true if the sequence contains the item.'
   },
   {
     name: 'closeTag', kind: 'macro', params: [],
-    description: 'Escreve o fechamento `/>` usado pelas macros de formulário.'
+    description: 'Writes the closing `/>` used by the form macros.'
   }
 ];

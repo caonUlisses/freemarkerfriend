@@ -97,7 +97,7 @@ function createWorkspaces(roots: string[]): void {
     try {
       workspaces.push(new WorkspaceIndex(abs, clientSettings));
     } catch (error) {
-      connection.console.error(`FreeMarkerFriend: falha ao indexar ${abs}: ${String(error)}`);
+      connection.console.error(`FreeMarkerFriend: failed to index ${abs}: ${String(error)}`);
     }
   }
 }
@@ -109,9 +109,9 @@ function isInWorkspaceTemplates(ws: WorkspaceIndex, filePath: string): boolean {
 }
 
 /**
- * Atualiza o índice com o conteúdo atual (inclusive não salvo) de todos os
- * templates abertos pertencentes ao workspace. Necessário para que
- * definições e imports apontem para posições corretas durante a edição.
+ * Updates the index with the current (including unsaved) content of all
+ * open templates belonging to the workspace. Needed so definitions and imports
+ * point to the right positions while editing.
  */
 function refreshOpenDocuments(ws: WorkspaceIndex): void {
   for (const doc of documents.all()) {
@@ -218,7 +218,7 @@ connection.onInitialized(() => {
     ]
   });
   Promise.resolve(registration).catch(error => {
-    connection.console.warn(`FreeMarkerFriend: não foi possível registrar watchers: ${String(error)}`);
+    connection.console.warn(`FreeMarkerFriend: could not register watchers: ${String(error)}`);
   });
 });
 
@@ -308,12 +308,12 @@ try {
     try {
       workspaces.push(new WorkspaceIndex(abs, clientSettings));
     } catch (error) {
-      connection.console.error(`FreeMarkerFriend: falha ao indexar ${abs}: ${String(error)}`);
+      connection.console.error(`FreeMarkerFriend: failed to index ${abs}: ${String(error)}`);
     }
   }
 });
 } catch {
-  // Clientes sem suporte a workspace/didChangeWorkspaceFolders.
+  // Clients without support for workspace/didChangeWorkspaceFolders.
 }
 
 documents.onDidClose(event => {
@@ -321,7 +321,7 @@ documents.onDidClose(event => {
   if (!filePath) return;
   const ws = workspaceForPath(filePath);
   if (!ws) return;
-  // Ao fechar sem salvar, o índice volta a refletir o conteúdo do disco.
+  // When closing without saving, the index reflects the disk content again.
   ws.handleFileEvent(filePath, 'changed');
 });
 

@@ -40,7 +40,7 @@ async function enableEmmet(): Promise<void> {
   const config = vscode.workspace.getConfiguration('emmet');
   const current = config.get<Record<string, string>>('includeLanguages', {}) ?? {};
   if (current.ftl === 'html') {
-    void vscode.window.showInformationMessage('FreeMarkerFriend: Emmet já está habilitado para FTL (ftl → html).');
+    void vscode.window.showInformationMessage('FreeMarkerFriend: Emmet is already enabled for FTL (ftl → html).');
     return;
   }
   const next = { ...current, ftl: 'html' };
@@ -49,13 +49,13 @@ async function enableEmmet(): Promise<void> {
     : vscode.ConfigurationTarget.Global;
   try {
     await config.update('includeLanguages', next, target);
-    void vscode.window.showInformationMessage('FreeMarkerFriend: Emmet habilitado para templates FTL (ftl → html).');
+    void vscode.window.showInformationMessage('FreeMarkerFriend: Emmet enabled for FTL templates (ftl → html).');
   } catch (error) {
     const action = await vscode.window.showErrorMessage(
-      `FreeMarkerFriend: não foi possível alterar emmet.includeLanguages: ${String(error)}`,
-      'Abrir configurações'
+      `FreeMarkerFriend: could not update emmet.includeLanguages: ${String(error)}`,
+      'Open Settings'
     );
-    if (action === 'Abrir configurações') {
+    if (action === 'Open Settings') {
       await vscode.commands.executeCommand('workbench.action.openSettings', 'emmet.includeLanguages');
     }
   }
@@ -103,9 +103,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   try {
     await client.start();
   } catch (error) {
-    output.appendLine(`Falha ao iniciar o servidor de linguagem: ${String(error)}`);
+    output.appendLine(`Failed to start the language server: ${String(error)}`);
     void vscode.window.showErrorMessage(
-      'FreeMarkerFriend: falha ao iniciar o servidor de linguagem. Veja o canal de saída "FreeMarkerFriend".'
+      'FreeMarkerFriend: failed to start the language server. See the "FreeMarkerFriend" output channel.'
     );
   }
 }
@@ -118,5 +118,5 @@ export async function deactivate(): Promise<void> {
   }
 }
 
-// Mantém o default compartilhado referenciado para documentação e testes.
+// Keeps the shared default referenced for documentation and tests.
 void DEFAULT_CLIENT_SETTINGS;

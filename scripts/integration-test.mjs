@@ -8,11 +8,11 @@ const cwd = process.cwd();
 const isLinux = process.platform === 'linux';
 const isMac = process.platform === 'darwin';
 
-// 1) Compila a extensão e o servidor.
+// 1) Build the extension and server.
 const buildResult = spawnSync('npm', ['run', 'build'], { cwd, stdio: 'inherit', shell: process.platform === 'win32' });
 if (buildResult.status !== 0) process.exit(buildResult.status ?? 1);
 
-// 2) Compila o runner de testes de integração.
+// 2) Build the integration test runner.
 mkdirSync(path.join(cwd, 'dist-test'), { recursive: true });
 await build({
   entryPoints: ['test/integration/runner.ts'],
@@ -38,13 +38,13 @@ function findCodeBinary() {
 }
 
 if (!process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) {
-  console.error('Integration tests precisam de um display gráfico (DISPLAY/WAYLAND_DISPLAY) ou xvfb-run.');
+  console.error('Integration tests need a graphical display (DISPLAY/WAYLAND_DISPLAY) or xvfb-run.');
   process.exit(2);
 }
 
-const userData = mkdtempSync(path.join(tmpdir(), 'ftlplus-vscode-user-'));
-const extensionsDir = mkdtempSync(path.join(tmpdir(), 'ftlplus-vscode-ext-'));
-const logFile = path.join(tmpdir(), `ftlplus-vscode-integration-${Date.now()}.log`);
+const userData = mkdtempSync(path.join(tmpdir(), 'fmfriend-vscode-user-'));
+const extensionsDir = mkdtempSync(path.join(tmpdir(), 'fmfriend-vscode-ext-'));
+const logFile = path.join(tmpdir(), `fmfriend-vscode-integration-${Date.now()}.log`);
 const code = findCodeBinary();
 const args = [
   '--no-sandbox',
@@ -71,24 +71,24 @@ const output = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
 try {
   writeFileSync(logFile, output);
 } catch {
-  // ignora
+  // ignore
 }
 
 const relevant = output.split('\n').filter(line =>
-  /FTLPLUS|AssertionError|Error:.*ftl|extension test|Failed/.test(line) &&
+  /FRIEND|AssertionError|Error:.*ftl|extension test|Failed/.test(line) &&
   !/AgentHost|mcp|catalog|chat/i.test(line)
 );
-console.log(relevant.join('\n') || '(sem saída relevante)');
+console.log(relevant.join('\n') || '(no relevant output)');
 
 rmSync(userData, { recursive: true, force: true });
 rmSync(extensionsDir, { recursive: true, force: true });
 
 if (result.error) {
-  console.error(`Falha ao executar ${code}: ${result.error.message}`);
+  console.error(`Failed to run ${code}: ${result.error.message}`);
   process.exit(1);
 }
 if (result.status !== 0) {
-  console.error(`Testes de integração falharam (exit ${result.status ?? result.signal}). Log: ${logFile}`);
+  console.error(`Integration tests failed (exit ${result.status ?? result.signal}). Log: ${logFile}`);
   process.exit(result.status ?? 1);
 }
-console.log(`Integração VS Code concluída com sucesso. Log: ${logFile}`);
+console.log(`VS Code integration completed successfully. Log: ${logFile}`);

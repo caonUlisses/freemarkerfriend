@@ -3,7 +3,7 @@ import { parse as parseYaml } from 'yaml';
 import { SyntaxSettings, normalizeInterpolationSyntax, normalizeTagSyntax, DEFAULT_SYNTAX_SETTINGS } from '../syntax';
 
 export interface RawConfig {
-  /** Chave original → valor(es). */
+  /** Original key → value(s). */
   entries: Map<string, string | string[]>;
 }
 
@@ -80,7 +80,7 @@ export function parseProperties(content: string): RawConfig {
       if (rest.startsWith('=') || rest.startsWith(':')) rest = rest.slice(1).trimStart();
       value = unescapeProperty(rest);
     }
-    // Spring Boot aceita índices em listas: chave[0], chave[1].
+    // Spring Boot accepts indexed lists: key[0], key[1].
     const indexed = /^(.*)\[(\d+)\]$/.exec(key);
     const actualKey = indexed ? indexed[1] : key;
     if (indexed) {
@@ -119,7 +119,7 @@ export function parseYamlConfig(content: string): RawConfig {
     const parsed = parseYaml(content);
     flattenYaml(parsed, '', entries);
   } catch {
-    // YAML inválido durante a edição: ignora o arquivo.
+    // Invalid YAML while editing: ignore the file.
   }
   return { entries };
 }
@@ -131,15 +131,15 @@ export function mergeConfigs(base: RawConfig, override: RawConfig): RawConfig {
 }
 
 export function extractSpringFreemarkerConfig(raw: RawConfig): SpringFreemarkerConfig {
-  // Chaves normalizadas; para `settings.*` preservamos o nome original do
-  // setting para depois mapear tag_syntax/interpolation_syntax.
+  // Normalized keys; for `settings.*` we preserve the original setting name
+  // to map tag_syntax/interpolation_syntax afterwards.
   const normalized = new Map<string, { key: string; value: string | string[] }>();
   for (const [key, value] of raw.entries) {
     const nk = normalizeKey(key);
     const existing = normalized.get(nk);
     if (existing && Array.isArray(existing.value) && Array.isArray(value)) {
-      // Chaves com grafias diferentes podem contribuir para a mesma lista
-      // indexada (templateLoaderPath[0] e template-loader-path[1]).
+      // Keys with different spellings can contribute to the same indexed list
+      // (templateLoaderPath[0] and template-loader-path[1]).
       const merged: string[] = [];
       const len = Math.max(existing.value.length, value.length);
       for (let i = 0; i < len; i++) {
@@ -211,9 +211,9 @@ export function extractSpringFreemarkerConfig(raw: RawConfig): SpringFreemarkerC
 }
 
 /**
- * Converte os template loader paths do Spring em diretórios do projeto.
- * `classpath:/templates/` vira `<projeto>/src/main/resources/templates`.
- * Caminhos `file:` são resolvidos relativos à raiz do projeto.
+ * Converts Spring template loader paths into project directories.
+ * `classpath:/templates/` becomes `<project>/src/main/resources/templates`.
+ * `file:` paths are resolved relative to the project root.
  */
 export function resolveTemplateRoots(projectRoot: string, loaderPaths: string[]): string[] {
   const roots: string[] = [];
@@ -228,14 +228,14 @@ export function resolveTemplateRoots(projectRoot: string, loaderPaths: string[])
       const filePath = value.replace(/^file:/i, '');
       resolved = path.isAbsolute(filePath) ? path.normalize(filePath) : path.resolve(projectRoot, filePath);
     } else if (/^servletContext:/i.test(value) || value.startsWith('/')) {
-      // Caminhos de servlet context/absolutos sem `file:` não são mapeáveis
-      // com segurança para o workspace.
+      // Servlet-context/absolute paths without `file:` cannot be safely mapped
+      // into the workspace.
       continue;
     } else if (value.startsWith('.')) {
-      // `./views` é claramente um caminho de filesystem relativo ao projeto.
+      // `./views` is clearly a filesystem path relative to the project.
       resolved = path.resolve(projectRoot, value);
     } else {
-      // Sem esquema: recurso de classpath.
+      // No scheme: classpath resource.
       const resource = value.replace(/^\/+/, '');
       resolved = path.resolve(projectRoot, 'src/main/resources', resource);
     }

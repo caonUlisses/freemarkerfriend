@@ -90,7 +90,7 @@ function completeIn(ws: WorkspaceIndex, file: string, marker: string) {
 }
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'ftlplus-'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'fmfriend-'));
 });
 afterEach(() => {
   fs.rmSync(root, { recursive: true, force: true });

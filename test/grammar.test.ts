@@ -90,7 +90,7 @@ describe('TextMate grammar', () => {
     expect(scopesOf(tokens[1], text.split('\n')[1], 'user.name').join(' ')).toContain('variable.other.ftl');
     expect(scopesOf(tokens[1], text.split('\n')[1], 'upper_case').join(' ')).toContain('support.function.builtin.ftl');
     expect(scopesOf(tokens[2], text.split('\n')[2], 'name').join(' ')).toContain('meta.interpolation.dollar.ftl');
-    // O `>` dentro dos parênteses é operador, não o fim do tag.
+    // The `>` inside parentheses is an operator, not the end of the tag.
     const line = text.split('\n')[2];
     expect(scopesOf(tokens[2], line, '> 0').join(' ')).toContain('keyword.operator.ftl');
     expect(allScopes(tokens[2], line, '</#if>').join(' ')).toContain('entity.name.tag.directive.ftl');

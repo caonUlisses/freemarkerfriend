@@ -102,7 +102,7 @@ function normalizePathKey(p: string): string {
   return path.resolve(p);
 }
 
-/** Chaves de configuração normalizadas (minúsculas, sem separadores). */
+/** Normalized configuration keys (lowercase, without separators). */
 function configLookup(entries: Map<string, string | string[]>, wanted: string): string | string[] | undefined {
   const target = wanted.toLowerCase().replace(/[^a-z0-9]/g, '');
   for (const [key, value] of entries) {
@@ -129,7 +129,7 @@ function resourcesDir(projectRoot: string): string {
 function isApplicationConfig(filePath: string, resources: string): boolean {
   const rel = path.relative(resources, filePath);
   if (rel.startsWith('..') || path.isAbsolute(rel)) return false;
-  // Apenas arquivos na raiz de resources (application.properties etc.).
+  // Only files at the root of resources (application.properties etc.).
   return !rel.includes(path.sep) && /^application(-.*)?\.(properties|ya?ml)$/i.test(rel);
 }
 
@@ -206,7 +206,7 @@ function matchesExtra(extra: ExtraModelAttributeSetting, templatePath: string, r
     const withoutExt = rel.replace(/\.(ftl|ftlh|ftlx)$/i, '');
     if (regex.test(withoutExt)) return true;
   }
-  // Também aceita glob contra o caminho completo relativo ao projeto.
+  // Also accepts a glob against the full path relative to the project.
   if (regex.test(templatePath.replace(/\\/g, '/'))) return true;
   return false;
 }
@@ -220,9 +220,9 @@ export function isBuildOrConfigFile(filePath: string): boolean {
 }
 
 /**
- * Estado de um workspace: índices de templates/Java, projetos Spring e
- * bindings controller → template. O servidor LSP mantém uma instância por
- * pasta de workspace e delega eventos de arquivo a ela.
+ * Workspace state: template/Java indexes, Spring projects and
+ * controller → template bindings. The LSP server keeps one instance per
+ * workspace folder and delegates file events to it.
  */
 export class WorkspaceIndex {
   templates = new Map<string, string>();
@@ -249,7 +249,7 @@ export class WorkspaceIndex {
       templatePaths: [], javaPaths: [], configPaths: [], candidateProjectRoots: []
     };
     walk(this.root, scan);
-    // Raízes adicionais podem apontar para outro diretório de templates.
+    // Additional roots may point to another templates directory.
     for (const extraRoot of this.resolveAdditionalRoots()) {
       if (safeStat(extraRoot)?.isDirectory()) {
         walk(extraRoot, scan, { templatesOnly: true });
@@ -281,8 +281,8 @@ export class WorkspaceIndex {
     if (!this.settings.springEnabled) return [];
     const candidates = new Set<string>();
     for (const dir of scan.candidateProjectRoots) candidates.add(path.resolve(dir));
-    // Um projeto Spring pode não ter build file no workspace (por exemplo,
-    // somente o application.properties foi copiado para um teste).
+    // A Spring project may have no build file in the workspace (for example,
+    // only application.properties was copied into a test).
     const rootResources = resourcesDir(this.root);
     if (scan.configPaths.some(f => isApplicationConfig(f, rootResources))) candidates.add(path.resolve(this.root));
     candidates.add(path.resolve(this.root));
@@ -349,7 +349,7 @@ export class WorkspaceIndex {
 
   syntaxSettingsFor(filePath: string): SyntaxSettings {
     const abs = path.resolve(filePath);
-    // 1) Projeto cujas raízes de template contêm o arquivo (mais específico).
+    // 1) Project whose template roots contain the file (most specific).
     let bestRoot: string | undefined;
     let bestSettings: SyntaxSettings | undefined;
     for (const project of this.projects) {
@@ -360,7 +360,7 @@ export class WorkspaceIndex {
       }
     }
     if (bestSettings) return bestSettings;
-    // 2) Projeto que contém o arquivo.
+    // 2) Project containing the file.
     const project = this.projectForPath(abs);
     if (project) return project.config.syntax;
     return DEFAULT_SYNTAX_SETTINGS;
@@ -389,13 +389,13 @@ export class WorkspaceIndex {
       }
     }
 
-    // Deduplica attributes de controllers diferentes que apontam para a
-    // mesma view; o primeiro com tipo definido vence.
+    // Deduplicates attributes from different controllers pointing to the
+    // same view; the first one with a defined type wins.
     for (const [templatePath, list] of merged) {
       merged.set(templatePath, dedupeAttributes(list));
     }
 
-    // Attributes extras configurados manualmente.
+    // Manually configured extra attributes.
     if (this.settings.extraModelAttributes?.length) {
       const candidateTemplates = new Set<string>([...knownTemplates]);
       for (const templatePath of candidateTemplates) {
@@ -438,27 +438,27 @@ export class WorkspaceIndex {
       globals.push({
         name: 'Request',
         detail: 'Spring · request attributes',
-        documentation: 'Atributos da requisição HTTP (spring.freemarker.expose-request-attributes=true).'
+        documentation: 'HTTP request attributes (spring.freemarker.expose-request-attributes=true).'
       });
     }
     if (config.exposeSessionAttributes) {
       globals.push({
         name: 'Session',
         detail: 'Spring · session attributes',
-        documentation: 'Atributos da sessão HTTP (spring.freemarker.expose-session-attributes=true).'
+        documentation: 'HTTP session attributes (spring.freemarker.expose-session-attributes=true).'
       });
     }
     if (config.exposeSpringMacroHelpers) {
       globals.push({
         name: 'springMacroRequestContext',
         detail: 'Spring · macro helper',
-        documentation: 'RequestContext usado pelas macros de spring.ftl.'
+        documentation: 'RequestContext used by spring.ftl macros.'
       });
     }
     return globals;
   }
 
-  /** Atualiza o conteúdo de um template aberto no editor (inclusive sem salvar). */
+  /** Updates the content of a template open in the editor (even if unsaved). */
   updateTemplateText(filePath: string, text: string): void {
     const abs = normalizePathKey(filePath);
     if (this.templates.get(abs) === text) return;
@@ -466,7 +466,7 @@ export class WorkspaceIndex {
     this.repository.setText(abs, text);
   }
 
-  /** Evento de watcher para um arquivo do workspace. */
+  /** Watcher event for a workspace file. */
   handleFileEvent(filePath: string, type: 'created' | 'changed' | 'deleted'): void {
     const abs = normalizePathKey(filePath);
     if (isTemplateFile(abs)) {
