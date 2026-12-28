@@ -15,6 +15,7 @@ import { ClientSettings, DEFAULT_CLIENT_SETTINGS } from '../src/protocol';
 let root: string;
 let proc: ChildProcess;
 let connection: MessageConnection;
+let lastAppliedEdit: any;
 
 function write(rel: string, content: string): string {
   const file = path.join(root, rel);
@@ -41,6 +42,7 @@ function positionOf(text: string, marker: string, occurrence = -1) {
 }
 
 async function startServer(settings: ClientSettings = DEFAULT_CLIENT_SETTINGS) {
+  lastAppliedEdit = undefined;
   proc = spawn(process.execPath, [path.join(process.cwd(), 'dist/server.js'), '--stdio'], {
     stdio: ['pipe', 'pipe', 'pipe']
   });
@@ -49,6 +51,10 @@ async function startServer(settings: ClientSettings = DEFAULT_CLIENT_SETTINGS) {
     new StreamMessageWriter(proc.stdin!)
   );
   connection.onRequest('client/registerCapability', () => null);
+  connection.onRequest('workspace/applyEdit', (params: any) => {
+    lastAppliedEdit = params.edit;
+    return { applied: true };
+  });
   connection.listen();
   const rootUri = pathToFileURL(root).href;
   await connection.sendRequest('initialize', {
@@ -214,6 +220,48 @@ public class User {
     expect(rangeEdits[0].range.start).toEqual({ line: 2, character: 0 });
     expect(rangeEdits[0].range.end).toEqual({ line: 3, character: 0 });
     expect(rangeEdits[0].newText).toBe('    <p>${x}</p>\n');
+  });
+
+  it('offers and applies the Extract macro code action', async () => {
+    const file = write('src/main/resources/templates/action.ftl', '<div>\n  <p>Hello</p>\n</div>\n');
+    await startServer();
+    const text = fs.readFileSync(file, 'utf8');
+    const uri = pathToFileURL(file).href;
+    await connection.sendNotification('textDocument/didOpen', {
+      textDocument: { uri, languageId: 'ftl', version: 1, text }
+    });
+
+    const snippet = '  <p>Hello</p>';
+    const snippetStart = text.indexOf(snippet);
+    const startPos = positionOf(text.slice(0, snippetStart) + 'X', 'X');
+    const endPos = positionOf(text.slice(0, snippetStart + snippet.length) + 'X', 'X');
+    const range = { start: startPos, end: endPos };
+    const actions: any = await connection.sendRequest('textDocument/codeAction', {
+      textDocument: { uri },
+      range,
+      context: { diagnostics: [] }
+    });
+    expect(actions).toHaveLength(1);
+    expect(actions[0].title).toBe('Extract macro');
+    expect(actions[0].kind).toBe('refactor.extract');
+    expect(actions[0].command.command).toBe('freeMarkerFriend.extractMacro');
+
+    const result: any = await connection.sendRequest('workspace/executeCommand', {
+      command: 'freeMarkerFriend.applyExtractMacro',
+      arguments: [{ uri, range, name: 'hello', tabSize: 2, insertSpaces: true }]
+    });
+    expect(result).toEqual({ ok: true });
+    expect(lastAppliedEdit).toBeDefined();
+    const edits = lastAppliedEdit.changes[uri] as any[];
+    expect(edits).toHaveLength(2);
+    expect(edits.some(edit => edit.newText === '<#macro hello>\n  <p>Hello</p>\n</#macro>\n\n')).toBe(true);
+    expect(edits.some(edit => edit.newText === '  <@hello/>')).toBe(true);
+
+    const invalid: any = await connection.sendRequest('workspace/executeCommand', {
+      command: 'freeMarkerFriend.applyExtractMacro',
+      arguments: [{ uri, range, name: 'bad name', tabSize: 2, insertSpaces: true }]
+    });
+    expect(invalid.ok).toBe(false);
   });
 
   it('returns controller view code lenses on return lines', async () => {

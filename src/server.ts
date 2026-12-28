@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
+  CodeActionKind,
   CompletionItem,
   CompletionItemKind,
   CompletionList,
@@ -24,6 +25,7 @@ import {
 } from './protocol';
 import { getCompletions, CompletionKind, CompletionCandidate } from './core/completion';
 import { getDefinitions, OffsetRange } from './core/definitions';
+import { canExtractMacro, extractMacro } from './core/extractMacro';
 import { formatTemplate } from './core/format';
 import { WorkspaceIndex, isInside } from './server/workspace';
 
@@ -211,6 +213,12 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
       definitionProvider: true,
       documentFormattingProvider: true,
       documentRangeFormattingProvider: true,
+      codeActionProvider: {
+        codeActionKinds: [CodeActionKind.RefactorExtract]
+      },
+      executeCommandProvider: {
+        commands: ['freeMarkerFriend.applyExtractMacro']
+      },
       codeLensProvider: {
         resolveProvider: false
       },
@@ -345,6 +353,83 @@ connection.onDocumentRangeFormatting((params) => {
   });
   if (!edit) return [];
   return [{ range: rangeAt(text, { start: edit.start, end: edit.end }), newText: edit.newText }];
+});
+
+connection.onCodeAction((params) => {
+  const doc = documents.get(params.textDocument.uri);
+  const filePath = uriToPath(params.textDocument.uri);
+  if (!doc || !filePath || !isTemplateDocument(doc, filePath)) return [];
+  const ws = workspaceForPath(filePath) ?? ensureWorkspaceForPath(filePath);
+  const text = doc.getText();
+  const selection = {
+    start: offsetAt(text, params.range.start),
+    end: offsetAt(text, params.range.end)
+  };
+  if (!canExtractMacro(text, ws.syntaxSettingsFor(filePath), selection).ok) return [];
+  return [{
+    title: 'Extract macro',
+    kind: CodeActionKind.RefactorExtract,
+    command: {
+      title: 'Extract macro',
+      command: 'freeMarkerFriend.extractMacro',
+      arguments: [params.textDocument.uri, params.range]
+    }
+  }];
+});
+
+interface ExtractMacroCommandArgs {
+  uri?: string;
+  range?: {
+    start?: { line?: number; character?: number };
+    end?: { line?: number; character?: number };
+  };
+  name?: string;
+  tabSize?: number;
+  insertSpaces?: boolean;
+}
+
+connection.onExecuteCommand(async (params) => {
+  if (params.command !== 'freeMarkerFriend.applyExtractMacro') return null;
+  const arg = params.arguments?.[0] as ExtractMacroCommandArgs | undefined;
+  const range = arg?.range;
+  if (!arg || !arg.uri || !range?.start || !range?.end || typeof arg.name !== 'string' ||
+      typeof range.start.line !== 'number' || typeof range.start.character !== 'number' ||
+      typeof range.end.line !== 'number' || typeof range.end.character !== 'number') {
+    return { ok: false, message: 'Invalid extract macro request.' };
+  }
+  const filePath = uriToPath(arg.uri);
+  const doc = documents.get(arg.uri);
+  if (!filePath || !doc || !isTemplateDocument(doc, filePath)) {
+    return { ok: false, message: 'The template document is not open.' };
+  }
+  const text = doc.getText();
+  const ws = workspaceForPath(filePath) ?? ensureWorkspaceForPath(filePath);
+  const selection = {
+    start: offsetAt(text, range.start as Position),
+    end: offsetAt(text, range.end as Position)
+  };
+  const result = extractMacro(
+    text,
+    ws.syntaxSettingsFor(filePath),
+    selection,
+    arg.name,
+    {
+      tabSize: typeof arg.tabSize === 'number' ? arg.tabSize : 2,
+      insertSpaces: arg.insertSpaces !== false
+    }
+  );
+  if (!result.ok) return { ok: false, message: result.error };
+  const edits = result.edits.map(edit => ({
+    range: rangeAt(text, { start: edit.start, end: edit.end }),
+    newText: edit.newText
+  }));
+  const applied = await connection.workspace.applyEdit({
+    changes: { [arg.uri]: edits }
+  });
+  if (!applied.applied) {
+    return { ok: false, message: applied.failureReason ?? 'Could not apply the extract macro edit.' };
+  }
+  return { ok: true };
 });
 
 connection.onCodeLens((params) => {

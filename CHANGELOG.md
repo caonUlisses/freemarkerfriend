@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+
+- Extract macro code action for selected template blocks, inserting the macro after `<#ftl>` and imports with automatic parameters for loop, macro and local variables.
+
 ## 0.3.0
 
 - FreeMarker + HTML formatter for full documents and selections, with configurable HTML indentation (`freeMarkerFriend.format.indentHtml`).

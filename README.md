@@ -22,6 +22,7 @@ code --install-extension caonUlisses.freemarker-friend
 - **Syntax highlighting** for `<#...>` and `[#...]`, `${...}`, `#{...}` and `[=...]`, comments, strings, built-ins and macros, with embedded HTML/CSS/JS.
 - **Emmet** enabled automatically for FTL files (`ftl → html`).
 - **Formatting** for FreeMarker directives and nested HTML, with support for document and selection formatting.
+- **Extract macro** refactoring for selected blocks, with automatic parameters for loop and local variables.
 - **Contextual autocomplete** for directives, built-ins, variables, macro parameters, namespaces and Java object properties.
 - **Macro imports**: `<#import "file.ftl" as alias>` / `[#import ...]` with path, alias and namespace member suggestions, including chained imports.
 - **Go to definition** (F12 / Ctrl+Click) for macro and function calls, their named arguments, namespace aliases and `#import` paths.
@@ -85,6 +86,17 @@ Use **Format Document** (`Shift+Alt+F`), **Format Selection** or `editor.formatO
 - Respects the editor's `tabSize` and `insertSpaces` options.
 
 Set `freeMarkerFriend.format.indentHtml` to `false` to indent only FreeMarker directives.
+
+## Extract macro
+
+Select a block in a template and use the lightbulb / `Ctrl+.` → **Extract macro** (or run the `Extract macro` code action from the editor). The extension asks for a macro name and:
+
+- Inserts the new macro at the top of the same file, after `<#ftl>` and imports.
+- Replaces the selected block with a call to the new macro.
+- Keeps the template's `<#...>` or `[#...]` tag syntax.
+- Passes enclosing loop variables, macro parameters and local variables as named macro parameters automatically.
+
+The action is not offered when the selection is empty, cuts through a FreeMarker tag/block, or contains directives that would change behavior (`#nested`, `#return`, `#break`, `#continue`, and macro/function definitions).
 
 ## Autocomplete
 

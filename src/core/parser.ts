@@ -511,7 +511,7 @@ export function parseImportArgs(raw: string): ParsedImportArgs {
   return result;
 }
 
-function parseAssignNames(raw: string): string[] {
+export function parseAssignNames(raw: string): string[] {
   const names: string[] = [];
   const eqRe = /(?:^|[\s,;])([A-Za-z_$][\w$]*)\s*=(?!=)/g;
   let match: RegExpExecArray | null;

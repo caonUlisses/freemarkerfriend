@@ -231,6 +231,73 @@ export async function run(): Promise<void> {
     fs.rmSync(rangeFormatPath, { force: true });
   }
 
+  // Extract macro code action and command.
+  const extractPath = path.join(root, 'src/main/resources/templates/extract-check.ftl');
+  try {
+    const original = [
+      '<#ftl>',
+      '<#import "fragments/ui.ftl" as ui>',
+      '<div>',
+      '<#list users as user>',
+      '  <li>${user.name}</li>',
+      '</#list>',
+      '</div>',
+      ''
+    ].join('\n');
+    fs.writeFileSync(extractPath, original, 'utf8');
+    const extractDoc = await vscode.workspace.openTextDocument(extractPath);
+    await vscode.window.showTextDocument(extractDoc);
+    const snippet = '  <li>${user.name}</li>';
+    const snippetStart = original.indexOf(snippet);
+    const range = new vscode.Range(
+      positionAt(original, snippetStart),
+      positionAt(original, snippetStart + snippet.length)
+    );
+    let extractAction: any;
+    for (let attempt = 0; attempt < 40 && !extractAction; attempt++) {
+      const actions = await vscode.commands.executeCommand<any[]>(
+        'vscode.executeCodeActionProvider', extractDoc.uri, range
+      ) ?? [];
+      extractAction = actions.find(action => action.title === 'Extract macro');
+      if (!extractAction) await sleep(250);
+    }
+    assert.ok(extractAction, 'Extract macro code action not found');
+    const editorTabSize = vscode.window.activeTextEditor?.options.tabSize;
+    const unit = ' '.repeat(typeof editorTabSize === 'number' ? editorTabSize : 4);
+    const expectedExtract = [
+      '<#ftl>',
+      '<#import "fragments/ui.ftl" as ui>',
+      '',
+      '<#macro userRow user>',
+      `${unit}<li>\${user.name}</li>`,
+      '</#macro>',
+      '',
+      '<div>',
+      '<#list users as user>',
+      '  <@userRow user=user/>',
+      '</#list>',
+      '</div>',
+      ''
+    ].join('\n');
+    await vscode.commands.executeCommand(
+      'freeMarkerFriend.extractMacro',
+      extractDoc.uri.toString(),
+      range,
+      'userRow'
+    );
+    for (let attempt = 0; attempt < 40 && extractDoc.getText() !== expectedExtract; attempt++) {
+      await sleep(250);
+    }
+    assert.strictEqual(
+      extractDoc.getText(),
+      expectedExtract,
+      `unexpected extract macro result: ${JSON.stringify(extractDoc.getText())}`
+    );
+    console.log('FRIEND: extract macro code action ok');
+  } finally {
+    fs.rmSync(extractPath, { force: true });
+  }
+
   // Emmet: the configuration default must map ftl to html.
   const emmet = vscode.workspace.getConfiguration('emmet').get<Record<string, string>>('includeLanguages') ?? {};
   assert.strictEqual(emmet.ftl, 'html', `emmet.includeLanguages.ftl should be html; received: ${JSON.stringify(emmet)}`);
