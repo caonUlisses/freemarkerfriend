@@ -188,6 +188,53 @@ public class User {
     expect(found).toBe(true);
   });
 
+  it('returns controller view code lenses on return lines', async () => {
+    write('pom.xml', `<project><dependencies><dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-freemarker</artifactId></dependency></dependencies></project>`);
+    const controller = write('src/main/java/com/example/web/UsersController.java', `package com.example.web;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+@Controller
+public class UsersController {
+  @GetMapping("/users")
+  public String list() {
+    return "users/list";
+  }
+
+  @GetMapping("/reports")
+  public String reports() {
+    return "reports/index";
+  }
+}`);
+    write('src/main/resources/templates/users/list.ftl', '<h1>Users</h1>');
+    await startServer();
+
+    const text = fs.readFileSync(controller, 'utf8');
+    const uri = pathToFileURL(controller).href;
+    await connection.sendNotification('textDocument/didOpen', {
+      textDocument: { uri, languageId: 'java', version: 1, text }
+    });
+    const lenses: any = await connection.sendRequest('textDocument/codeLens', {
+      textDocument: { uri }
+    });
+
+    expect(lenses).toHaveLength(2);
+    const existing = lenses.find((lens: any) => lens.command.title.includes('users/list'));
+    expect(existing.command.title).toBe('Open view: users/list.ftl');
+    expect(existing.command.command).toBe('freeMarkerFriend.openTemplate');
+    expect(existing.command.arguments).toEqual([
+      path.join(root, 'src/main/resources/templates/users/list.ftl')
+    ]);
+    expect(text.split('\n')[existing.range.start.line].trim()).toBe('return "users/list";');
+
+    const missing = lenses.find((lens: any) => lens.command.title.includes('reports/index'));
+    expect(missing.command.title).toBe('Create view: reports/index.ftl');
+    expect(missing.command.command).toBe('freeMarkerFriend.createView');
+    expect(missing.command.arguments).toEqual([
+      path.join(root, 'src/main/resources/templates/reports/index.ftl')
+    ]);
+    expect(text.split('\n')[missing.range.start.line].trim()).toBe('return "reports/index";');
+  });
+
   it('returns definition links for macros, aliases and import paths', async () => {
     write('src/main/resources/templates/components/components.ftl',
       `<#macro form action title>\n  <#nested>\n</#macro>\n<#macro formField fieldName>\n  <input>\n</#macro>`);

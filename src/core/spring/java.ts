@@ -48,9 +48,16 @@ export interface RawModelAttribute {
   source: 'add-attribute' | 'model-attribute-param' | 'model-attribute-method';
 }
 
+export interface ControllerViewInfo {
+  name: string;
+  /** Source offsets of the returned view expression (for example, the string literal). */
+  start: number;
+  end: number;
+}
+
 export interface ControllerHandlerInfo {
   methodName: string;
-  views: string[];
+  views: ControllerViewInfo[];
   attributes: RawModelAttribute[];
 }
 
@@ -669,13 +676,14 @@ function extractViews(
   draft: MethodDraft,
   returnSimple: string,
   constants: Map<string, string>
-): string[] {
+): ControllerViewInfo[] {
   const { tokens } = ctx;
-  const views: string[] = [];
-  const add = (value: string | undefined): void => {
-    if (!value) return;
+  const views: ControllerViewInfo[] = [];
+  const add = (value: string | undefined, token: JavaToken | undefined): void => {
+    if (!value || !token) return;
     if (value.startsWith('redirect:') || value.startsWith('forward:')) return;
-    if (!views.includes(value)) views.push(value);
+    if (views.some(view => view.name === value)) return;
+    views.push({ name: value, start: token.start, end: token.end });
   };
   if (returnSimple === 'String') {
     for (let i = draft.bodyOpen + 1; i < draft.bodyClose; i++) {
@@ -683,9 +691,9 @@ function extractViews(
       const next = tokens[i + 1];
       if (!next) continue;
       if (next.type === 'string' && tokens[i + 2]?.value === ';') {
-        add(next.value);
+        add(next.value, next);
       } else if (next.type === 'ident' && constants.has(next.value) && tokens[i + 2]?.value === ';') {
-        add(constants.get(next.value));
+        add(constants.get(next.value), next);
       }
     }
   } else if (returnSimple === 'ModelAndView') {
@@ -700,7 +708,7 @@ function extractViews(
       }
       if (simpleName(typeName) !== 'ModelAndView' || tokens[p + 1]?.value !== '(') continue;
       const arg = tokens[p + 2];
-      if (arg?.type === 'string') add(arg.value);
+      if (arg?.type === 'string') add(arg.value, arg);
     }
   }
   return views;

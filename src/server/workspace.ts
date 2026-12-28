@@ -9,7 +9,8 @@ import { JavaTypeIndex } from '../core/spring/types';
 import {
   ModelAttribute,
   buildTemplateBindings,
-  groupBindingsByTemplate
+  groupBindingsByTemplate,
+  resolveViewTemplate
 } from '../core/spring/bindings';
 import {
   DEFAULT_FREEMARKER_CONFIG,
@@ -34,6 +35,15 @@ export interface ProjectInfo {
   root: string;
   config: SpringFreemarkerConfig;
   templateRoots: string[];
+}
+
+export interface ControllerViewLens {
+  viewName: string;
+  relativePath: string;
+  templatePath: string;
+  exists: boolean;
+  start: number;
+  end: number;
 }
 
 interface ScanResult {
@@ -427,6 +437,35 @@ export class WorkspaceIndex {
 
   getModelAttributes(templatePath: string): ModelAttribute[] {
     return this.bindingsByTemplate.get(path.resolve(templatePath)) ?? [];
+  }
+
+  /** CodeLens targets for views returned by controllers in a Java document. */
+  getControllerViewLenses(filePath: string, text: string): ControllerViewLens[] {
+    if (!this.settings.springEnabled || this.settings.controllerCodeLens === false) return [];
+    const project = this.projectForPath(filePath);
+    const templateRoots = project?.templateRoots ?? this.templateRoots;
+    if (!templateRoots.length) return [];
+    const suffix = project?.config.suffix ?? DEFAULT_FREEMARKER_CONFIG.suffix;
+    const file = parseJavaFile(text, filePath);
+    const lenses: ControllerViewLens[] = [];
+    for (const cls of file.classes) {
+      if (!cls.isController) continue;
+      for (const handler of cls.handlers) {
+        for (const view of handler.views) {
+          const resolved = resolveViewTemplate(view.name, templateRoots, suffix, this.templates);
+          if (!resolved) continue;
+          lenses.push({
+            viewName: view.name,
+            relativePath: resolved.relativePath,
+            templatePath: resolved.templatePath,
+            exists: resolved.exists,
+            start: view.start,
+            end: view.end
+          });
+        }
+      }
+    }
+    return lenses;
   }
 
   getSpringGlobals(templatePath: string): SpringGlobalVariable[] {

@@ -22,4 +22,9 @@ public class FormController {
     model.addAttribute("topics", new String[] { "macros", "spring.ftl" });
     return "help";
   }
+
+  @GetMapping("/reports")
+  public String reports() {
+    return "reports/index";
+  }
 }

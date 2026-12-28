@@ -22,7 +22,44 @@ export interface BindingProject {
   templateRoots: string[];
   suffix: string;
   javaFiles: JavaFileInfo[];
-  knownTemplatePaths: Set<string>;
+  knownTemplatePaths: { has(path: string): boolean };
+}
+
+export interface ViewResolution {
+  /** Path relative to the template root, e.g. `users/list.ftl`. */
+  relativePath: string;
+  templatePath: string;
+  exists: boolean;
+}
+
+/**
+ * Resolves a controller view name to a template path. Prefers a root where
+ * the template already exists; otherwise returns the first valid root so the
+ * view can be created.
+ */
+export function resolveViewTemplate(
+  viewName: string,
+  templateRoots: string[],
+  suffix: string,
+  knownTemplatePaths: { has(path: string): boolean }
+): ViewResolution | undefined {
+  const relative = viewName.replace(/\\/g, '/').replace(/^\/+/, '');
+  if (!relative) return undefined;
+  const relativePath = relative + suffix;
+  let fallback: ViewResolution | undefined;
+  for (const root of templateRoots) {
+    const rootAbs = path.resolve(root);
+    const templatePath = path.resolve(rootAbs, relativePath);
+    if (!isInsideRoot(rootAbs, templatePath)) continue;
+    const resolution: ViewResolution = {
+      relativePath,
+      templatePath,
+      exists: knownTemplatePaths.has(templatePath)
+    };
+    if (resolution.exists) return resolution;
+    if (!fallback) fallback = resolution;
+  }
+  return fallback;
 }
 
 /**
@@ -46,20 +83,20 @@ export function buildTemplateBindings(project: BindingProject): TemplateBinding[
         }));
 
         for (const view of handler.views) {
-          for (const root of project.templateRoots) {
-            const rootAbs = path.resolve(root);
-            const relative = view.replace(/^\/+/, '');
-            const templatePath = path.resolve(rootAbs, relative + project.suffix);
-            if (!isInsideRoot(rootAbs, templatePath)) continue;
-            if (!project.knownTemplatePaths.has(templatePath)) continue;
-            bindings.push({
-              templatePath,
-              viewName: view,
-              controllerFqn: cls.fqn,
-              methodName: handler.methodName,
-              attributes
-            });
-          }
+          const resolved = resolveViewTemplate(
+            view.name,
+            project.templateRoots,
+            project.suffix,
+            project.knownTemplatePaths
+          );
+          if (!resolved || !resolved.exists) continue;
+          bindings.push({
+            templatePath: resolved.templatePath,
+            viewName: view.name,
+            controllerFqn: cls.fqn,
+            methodName: handler.methodName,
+            attributes
+          });
         }
       }
     }

@@ -24,6 +24,7 @@ code --install-extension caonUlisses.freemarker-friend
 - **Contextual autocomplete** for directives, built-ins, variables, macro parameters, namespaces and Java object properties.
 - **Macro imports**: `<#import "file.ftl" as alias>` / `[#import ...]` with path, alias and namespace member suggestions, including chained imports.
 - **Go to definition** (F12 / Ctrl+Click) for macro and function calls, their named arguments, namespace aliases and `#import` paths.
+- **Controller view CodeLens**: on controller return lines, open the corresponding template or create it when missing.
 - **Spring Boot**: discovers controllers, maps views to templates and suggests the right `Model`, `ModelMap` and `ModelAndView` attributes for each view.
 - **Full square-bracket syntax**: the same completions and namespace navigation as angle-bracket tag syntax.
 
@@ -147,6 +148,15 @@ The extension reads `application.properties`, `application.yml`/`yaml` and profi
 
 A controller's attributes appear only in the templates matching its views. With `expose-spring-macro-helpers=true`, `springMacroRequestContext` is suggested; `Request` and `Session` appear according to the exposure flags.
 
+### Controller view CodeLens
+
+On each recognized controller view return (`return "company/check-slug";`, a view constant or `ModelAndView("...")`), the extension shows a CodeLens on the line of the view expression:
+
+- **Open view: `users/list.ftl`** — opens the existing template.
+- **Create view: `reports/index.ftl`** — creates the missing parent directories and template file at the configured template loader root, then opens it.
+
+The target follows `spring.freemarker.template-loader-path` and `spring.freemarker.suffix`. Unsaved edits in the open controller are reflected, and `redirect:`/`forward:` views are ignored.
+
 ### Static analysis limitations
 
 - It does not run the application or query a running server.
@@ -176,6 +186,7 @@ This does not change your `settings.json` and can be overridden. If another sett
 | Setting | Default | Description |
 |---|---|---|
 | `freeMarkerFriend.spring.enabled` | `true` | Enables static Spring Boot integration |
+| `freeMarkerFriend.spring.controllerCodeLens` | `true` | Shows `Open view` / `Create view` CodeLens on controller return lines |
 | `freeMarkerFriend.additionalTemplateRoots` | `[]` | Extra directories for resolving absolute imports and indexing templates |
 | `freeMarkerFriend.spring.extraModelAttributes` | `[]` | Extra attributes by view glob |
 

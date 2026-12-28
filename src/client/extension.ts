@@ -21,11 +21,41 @@ function readSettings(): ClientSettings {
   const roots = config.get<string[]>('additionalTemplateRoots', []);
   return {
     springEnabled: config.get<boolean>('spring.enabled', true),
+    controllerCodeLens: config.get<boolean>('spring.controllerCodeLens', true),
     extraModelAttributes: Array.isArray(extra)
       ? extra.filter(e => e && typeof e.name === 'string' && e.name.trim())
       : [],
     additionalTemplateRoots: Array.isArray(roots) ? roots.filter(r => typeof r === 'string' && r.trim()) : []
   };
+}
+
+async function openTemplate(templatePath: string): Promise<void> {
+  if (typeof templatePath !== 'string' || !templatePath) return;
+  try {
+    await vscode.window.showTextDocument(vscode.Uri.file(templatePath));
+  } catch (error) {
+    void vscode.window.showErrorMessage(`FreeMarkerFriend: could not open template: ${String(error)}`);
+  }
+}
+
+async function createView(templatePath: string): Promise<void> {
+  if (typeof templatePath !== 'string' || !templatePath) return;
+  const uri = vscode.Uri.file(templatePath);
+  try {
+    let exists = true;
+    try {
+      await vscode.workspace.fs.stat(uri);
+    } catch {
+      exists = false;
+    }
+    if (!exists) {
+      await vscode.workspace.fs.createDirectory(vscode.Uri.file(path.dirname(templatePath)));
+      await vscode.workspace.fs.writeFile(uri, new Uint8Array());
+    }
+    await vscode.window.showTextDocument(uri);
+  } catch (error) {
+    void vscode.window.showErrorMessage(`FreeMarkerFriend: could not create view: ${String(error)}`);
+  }
 }
 
 function sendSettings(): void {
@@ -64,7 +94,11 @@ async function enableEmmet(): Promise<void> {
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   output = vscode.window.createOutputChannel('FreeMarkerFriend');
   context.subscriptions.push(output);
-  context.subscriptions.push(vscode.commands.registerCommand('freeMarkerFriend.enableEmmet', enableEmmet));
+  context.subscriptions.push(
+    vscode.commands.registerCommand('freeMarkerFriend.enableEmmet', enableEmmet),
+    vscode.commands.registerCommand('freeMarkerFriend.openTemplate', openTemplate),
+    vscode.commands.registerCommand('freeMarkerFriend.createView', createView)
+  );
 
   const serverModule = path.join(__dirname, 'server.js');
   const serverOptions: ServerOptions = {
@@ -80,7 +114,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const initializationOptions: InitializationOptions = { settings };
   const clientOptions: LanguageClientOptions = {
     documentSelector: [
-      { scheme: 'file', language: 'ftl' }
+      { scheme: 'file', language: 'ftl' },
+      { scheme: 'file', language: 'java' },
+      { scheme: 'file', pattern: '**/*.java' }
     ],
     initializationOptions,
     outputChannel: output,

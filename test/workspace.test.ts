@@ -185,4 +185,35 @@ describe('WorkspaceIndex / Spring', () => {
     expect(names).toContain('search');
     expect(names).not.toContain('filter');
   });
+
+  it('builds controller view CodeLens targets for existing and missing templates', () => {
+    setupBase();
+    const controllerSource = CONTROLLER.replace(
+      '    return "users/list";\n  }\n}',
+      `    return "users/list";\n  }\n\n  @GetMapping("/reports")\n  public String reports() {\n    return "reports/index";\n  }\n}`
+    );
+    const controller = write('src/main/java/com/example/demo/web/UsersController.java', controllerSource);
+    const ws = new WorkspaceIndex(root, DEFAULT_CLIENT_SETTINGS);
+    const lenses = ws.getControllerViewLenses(controller, controllerSource);
+    expect(lenses).toHaveLength(2);
+
+    const existing = lenses.find(lens => lens.viewName === 'users/list')!;
+    expect(existing.exists).toBe(true);
+    expect(existing.relativePath).toBe('users/list.ftl');
+    expect(existing.templatePath).toBe(path.join(root, 'src/main/resources/templates/users/list.ftl'));
+    expect(controllerSource.slice(existing.start, existing.end)).toBe('"users/list"');
+    expect(controllerSource.slice(0, existing.start).split('\n').at(-1)!.trim()).toBe('return');
+
+    const missing = lenses.find(lens => lens.viewName === 'reports/index')!;
+    expect(missing.exists).toBe(false);
+    expect(missing.relativePath).toBe('reports/index.ftl');
+    expect(missing.templatePath).toBe(path.join(root, 'src/main/resources/templates/reports/index.ftl'));
+    expect(controllerSource.slice(missing.start, missing.end)).toBe('"reports/index"');
+
+    const disabled = new WorkspaceIndex(root, {
+      ...DEFAULT_CLIENT_SETTINGS,
+      controllerCodeLens: false
+    });
+    expect(disabled.getControllerViewLenses(controller, controllerSource)).toEqual([]);
+  });
 });

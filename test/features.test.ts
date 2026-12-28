@@ -228,7 +228,8 @@ public class DemoController {
     const cls = file.classes[0];
     expect(cls.isController).toBe(true);
     const a = cls.handlers.find(h => h.methodName === 'a')!;
-    expect(a.views).toEqual(['demo/view']);
+    expect(a.views.map(view => view.name)).toEqual(['demo/view']);
+    expect(src.slice(a.views[0].start, a.views[0].end)).toBe('VIEW');
     expect(a.attributes).toEqual(expect.arrayContaining([
       expect.objectContaining({ name: 'query', type: 'SearchQuery', source: 'model-attribute-param' }),
       expect.objectContaining({ name: 'users', type: 'List<User>', source: 'add-attribute' })
@@ -238,7 +239,8 @@ public class DemoController {
   it('extracts ModelAndView views and addObject attributes', () => {
     const cls = parseJavaFile(src).classes[0];
     const b = cls.handlers.find(h => h.methodName === 'b')!;
-    expect(b.views).toEqual(['demo/mav']);
+    expect(b.views.map(view => view.name)).toEqual(['demo/mav']);
+    expect(src.slice(b.views[0].start, b.views[0].end)).toBe('"demo/mav"');
     expect(b.attributes).toEqual(expect.arrayContaining([
       expect.objectContaining({ name: 'item', type: 'Item' })
     ]));

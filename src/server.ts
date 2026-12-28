@@ -32,6 +32,7 @@ const documents = new TextDocuments(TextDocument);
 let workspaces: WorkspaceIndex[] = [];
 let clientSettings: ClientSettings = { ...DEFAULT_CLIENT_SETTINGS };
 let watchedFilesRegistered = false;
+let codeLensRefreshSupported = false;
 
 const COMPLETION_KIND: Record<CompletionKind, CompletionItemKind> = {
   directive: CompletionItemKind.Keyword,
@@ -55,9 +56,19 @@ function sanitizeSettings(raw: unknown): ClientSettings {
     : [];
   return {
     springEnabled: value.springEnabled !== false,
+    controllerCodeLens: value.controllerCodeLens !== false,
     extraModelAttributes: extra,
     additionalTemplateRoots: roots
   };
+}
+
+function isTemplateDocument(doc: TextDocument, filePath: string): boolean {
+  return doc.languageId === 'ftl' || /\.(ftl|ftlh|ftlx)$/i.test(filePath);
+}
+
+function refreshCodeLenses(): void {
+  if (!codeLensRefreshSupported) return;
+  void connection.sendRequest<void>('workspace/codeLens/refresh').catch(() => undefined);
 }
 
 function uriToPath(uri: string): string | undefined {
@@ -172,6 +183,7 @@ function toCompletionItem(text: string, candidate: CompletionCandidate): Complet
 connection.onInitialize((params: InitializeParams): InitializeResult => {
   const init = (params.initializationOptions ?? {}) as InitializationOptions;
   clientSettings = sanitizeSettings(init.settings ?? (params.initializationOptions as any)?.freeMarkerFriend);
+  codeLensRefreshSupported = params.capabilities.workspace?.codeLens?.refreshSupport === true;
 
   const roots: string[] = [];
   if (params.workspaceFolders?.length) {
@@ -195,6 +207,9 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
         triggerCharacters: ['<', '>', '[', ']', '#', '@', '?', '.', '=', '"', "'", '$', '{', '(', ',', ' ', ':']
       },
       definitionProvider: true,
+      codeLensProvider: {
+        resolveProvider: false
+      },
       workspace: {
         workspaceFolders: {
           supported: true,
@@ -225,7 +240,7 @@ connection.onInitialized(() => {
 connection.onCompletion((params): CompletionList => {
   const doc = documents.get(params.textDocument.uri);
   const filePath = uriToPath(params.textDocument.uri);
-  if (!doc || !filePath) return { isIncomplete: false, items: [] };
+  if (!doc || !filePath || !isTemplateDocument(doc, filePath)) return { isIncomplete: false, items: [] };
   const ws = workspaceForPath(filePath) ?? ensureWorkspaceForPath(filePath);
   const text = doc.getText();
   refreshOpenDocuments(ws);
@@ -248,7 +263,7 @@ connection.onCompletion((params): CompletionList => {
 connection.onDefinition((params) => {
   const doc = documents.get(params.textDocument.uri);
   const filePath = uriToPath(params.textDocument.uri);
-  if (!doc || !filePath) return null;
+  if (!doc || !filePath || !isTemplateDocument(doc, filePath)) return null;
   const ws = workspaceForPath(filePath) ?? ensureWorkspaceForPath(filePath);
   const text = doc.getText();
   refreshOpenDocuments(ws);
@@ -282,6 +297,7 @@ connection.onDidChangeWatchedFiles(params => {
     touched.add(ws);
   }
   for (const ws of touched) refreshOpenDocuments(ws);
+  if (touched.size) refreshCodeLenses();
 });
 
 connection.onDidChangeConfiguration((params: DidChangeConfigurationParams) => {
@@ -290,6 +306,26 @@ connection.onDidChangeConfiguration((params: DidChangeConfigurationParams) => {
   const roots = workspaces.map(ws => ws.root);
   createWorkspaces(roots);
   for (const ws of workspaces) refreshOpenDocuments(ws);
+  refreshCodeLenses();
+});
+
+connection.onCodeLens((params) => {
+  const doc = documents.get(params.textDocument.uri);
+  const filePath = uriToPath(params.textDocument.uri);
+  if (!doc || !filePath || !/\.java$/i.test(filePath)) return [];
+  const ws = workspaceForPath(filePath);
+  if (!ws) return [];
+  const text = doc.getText();
+  return ws.getControllerViewLenses(filePath, text).map(lens => ({
+    range: rangeAt(text, { start: lens.start, end: lens.end }),
+    command: {
+      title: lens.exists
+        ? `Open view: ${lens.relativePath}`
+        : `Create view: ${lens.relativePath}`,
+      command: lens.exists ? 'freeMarkerFriend.openTemplate' : 'freeMarkerFriend.createView',
+      arguments: [lens.templatePath]
+    }
+  }));
 });
 
 try {

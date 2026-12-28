@@ -44,6 +44,18 @@ async function definitionAt(uri: vscode.Uri, text: string, marker: string): Prom
   return [];
 }
 
+async function codeLensesFor(uri: vscode.Uri, titlePart: string): Promise<vscode.CodeLens[]> {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const result = await vscode.commands.executeCommand<vscode.CodeLens[]>(
+      'vscode.executeCodeLensProvider', uri
+    ) ?? [];
+    const matches = result.filter(lens => lens.command?.title?.includes(titlePart));
+    if (matches.length) return matches;
+    await sleep(250);
+  }
+  return [];
+}
+
 function linkTarget(item: any): { filePath: string; line: number; lineText: string } {
   const targetUri: vscode.Uri = item.targetUri ?? item.uri;
   const range: vscode.Range = item.targetSelectionRange ?? item.range;
@@ -121,7 +133,7 @@ export async function run(): Promise<void> {
   const squareDoc = await vscode.workspace.openTextDocument(squarePath);
   await vscode.window.showTextDocument(squareDoc);
   const squareMacros = await completionLabels(squareDoc.uri, squareText, '[@ui.');
-  assert.ok(squareMacros.includes('badge') && squareMacros.includes('card'), `completion square deveria conter badge e card; recebido: ${squareMacros.slice(0, 10)}`);
+  assert.ok(squareMacros.includes('badge') && squareMacros.includes('card'), `square completion should contain badge and card; received: ${squareMacros.slice(0, 10)}`);
   console.log('FRIEND: square syntax completion ok', squareMacros.slice(0, 6).join(','));
 
   const squareDefs = await definitionAt(squareDoc.uri, squareText, '[@ui.badge');
@@ -131,9 +143,47 @@ export async function run(): Promise<void> {
   assert.ok(squareTarget.lineText.includes('<#macro badge'), `square target should be the badge macro; line: ${squareTarget.lineText}`);
   console.log('FRIEND: square syntax go-to-definition ok', `${path.basename(squareTarget.filePath)}:${squareTarget.line}`);
 
+  // Controller CodeLens: open an existing view on the return line.
+  const usersControllerPath = path.join(root, 'src/main/java/com/example/demo/web/UsersController.java');
+  const usersController = await vscode.workspace.openTextDocument(usersControllerPath);
+  await vscode.window.showTextDocument(usersController);
+  const openViewLens = (await codeLensesFor(usersController.uri, 'Open view: users/list.ftl'))
+    .find(lens => lens.command?.command === 'freeMarkerFriend.openTemplate');
+  assert.ok(openViewLens?.command, 'open-view CodeLens not found for users/list');
+  const openLensLine = usersController.getText().split('\n')[openViewLens!.range.start.line];
+  assert.ok(openLensLine.includes('return "users/list"'), `CodeLens should be on the return line; line: ${openLensLine}`);
+  await vscode.commands.executeCommand(
+    openViewLens!.command.command,
+    ...(openViewLens!.command.arguments ?? [])
+  );
+  await sleep(300);
+  assert.strictEqual(vscode.window.activeTextEditor?.document.uri.fsPath, listPath, 'open view should activate the template editor');
+  console.log('FRIEND: controller open-view code lens ok');
+
+  // Controller CodeLens: create a missing view and clean it up afterwards.
+  const formControllerPath = path.join(root, 'src/main/java/com/example/demo/web/FormController.java');
+  const formController = await vscode.workspace.openTextDocument(formControllerPath);
+  await vscode.window.showTextDocument(formController);
+  const createViewLens = (await codeLensesFor(formController.uri, 'Create view: reports/index.ftl'))
+    .find(lens => lens.command?.command === 'freeMarkerFriend.createView');
+  assert.ok(createViewLens?.command, 'create-view CodeLens not found for reports/index');
+  const reportsPath = path.join(root, 'src/main/resources/templates/reports/index.ftl');
+  try {
+    await vscode.commands.executeCommand(
+      createViewLens!.command.command,
+      ...(createViewLens!.command.arguments ?? [])
+    );
+    await sleep(500);
+    assert.ok(fs.existsSync(reportsPath), 'create view should create the template file');
+    assert.strictEqual(vscode.window.activeTextEditor?.document.uri.fsPath, reportsPath, 'create view should open the new template');
+    console.log('FRIEND: controller create-view code lens ok');
+  } finally {
+    fs.rmSync(path.dirname(reportsPath), { recursive: true, force: true });
+  }
+
   // Emmet: the configuration default must map ftl to html.
   const emmet = vscode.workspace.getConfiguration('emmet').get<Record<string, string>>('includeLanguages') ?? {};
-  assert.strictEqual(emmet.ftl, 'html', `emmet.includeLanguages.ftl deveria ser html; recebido: ${JSON.stringify(emmet)}`);
+  assert.strictEqual(emmet.ftl, 'html', `emmet.includeLanguages.ftl should be html; received: ${JSON.stringify(emmet)}`);
   console.log('FRIEND: emmet default mapping ok');
 
   // Emmet expansion in an FTL document.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0
+
+- Controller view CodeLens on return lines: `Open view` for existing templates and `Create view` for missing templates, controlled by `freeMarkerFriend.spring.controllerCodeLens`.
+
 ## 0.1.1
 
 First public release as FreeMarkerFriend.
