@@ -141,6 +141,32 @@ describe('imports and namespaces', () => {
     expect(labels(macros)).toContain('formInput');
   });
 
+  it('invalidates cached namespaces, import resolution and template suggestions', () => {
+    const files = new Map<string, string>([
+      [`${ROOT}/icons.ftl`, '<#macro old/>'],
+      [`${ROOT}/ui.ftl`, '<#import "icons.ftl" as ic>\n<#macro button/>'],
+      [`${ROOT}/page.ftl`, '<#import "ui.ftl" as ui>\n<@ui.ic.']
+    ]);
+    const r = new TemplateRepository(files, { templateRoots: [ROOT] });
+    expect(labels(complete(r, 'page.ftl', '<@ui.ic.'))).toEqual(['old']);
+    expect(labels(complete(r, 'page.ftl', '<@ui.ic.'))).toEqual(['old']);
+
+    r.setText(`${ROOT}/icons.ftl`, '<#macro fresh/>');
+    expect(labels(complete(r, 'page.ftl', '<@ui.ic.'))).toEqual(['fresh']);
+
+    expect(r.templateSuggestions(`${ROOT}/page.ftl`)).not.toContain('new.ftl');
+    r.setText(`${ROOT}/new.ftl`, '<#macro added/>');
+    expect(r.templateSuggestions(`${ROOT}/page.ftl`)).toContain('new.ftl');
+  });
+
+  it('reuses the cached analysis for identical template text', () => {
+    const r = repo({ 'a.ftl': '<#assign x=1>\n${x}' });
+    const text = r.getText(`${ROOT}/a.ftl`)!;
+    const first = r.getAnalysisFor(`${ROOT}/a.ftl`, text);
+    const second = r.getAnalysisFor(`${ROOT}/a.ftl`, text);
+    expect(second).toBe(first);
+  });
+
   it('suggests macro parameters with defaults omitted and required parameters as placeholders', () => {
     const r = repo({
       'lib.ftl': '<#macro input name type="text" extra...><#nested></#macro>',

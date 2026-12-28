@@ -87,6 +87,9 @@ function normalizeImportPath(p: string): string {
 export class TemplateRepository {
   private analyses = new Map<string, { text: string; analysis: TemplateAnalysis }>();
   private builtinNamespaces: Map<string, Namespace>;
+  private namespaceCache = new Map<string, { namespace: Namespace; dependencies: Set<string> }>();
+  private importCache = new Map<string, ResolvedImport | undefined>();
+  private suggestionsCache = new Map<string, string[]>();
 
   constructor(
     public templates: Map<string, string>,
@@ -96,9 +99,34 @@ export class TemplateRepository {
     this.builtinNamespaces = builtins ?? buildBuiltinNamespaces();
   }
 
+  private clearResolutionCaches(): void {
+    this.namespaceCache.clear();
+    this.importCache.clear();
+    this.suggestionsCache.clear();
+  }
+
+  private invalidateNamespaceFor(filePath: string): void {
+    const stale: string[] = [];
+    for (const [key, entry] of this.namespaceCache) {
+      if (key === filePath || entry.dependencies.has(filePath)) stale.push(key);
+    }
+    for (const key of stale) this.namespaceCache.delete(key);
+  }
+
   setTemplates(templates: Map<string, string>): void {
     this.templates = templates;
     this.analyses.clear();
+    this.clearResolutionCaches();
+  }
+
+  setTemplateRoots(templateRoots: string[]): void {
+    const current = this.options.templateRoots;
+    if (current.length === templateRoots.length &&
+        current.every((root, index) => root === templateRoots[index])) {
+      return;
+    }
+    this.options.templateRoots = templateRoots;
+    this.clearResolutionCaches();
   }
 
   get templateRoots(): string[] {
@@ -110,13 +138,21 @@ export class TemplateRepository {
   }
 
   setText(filePath: string, text: string): void {
+    if (this.templates.get(filePath) === text) return;
+    const existed = this.templates.has(filePath);
     this.templates.set(filePath, text);
     this.analyses.delete(filePath);
+    if (!existed) {
+      this.clearResolutionCaches();
+    } else {
+      this.invalidateNamespaceFor(filePath);
+    }
   }
 
   deleteText(filePath: string): void {
     this.templates.delete(filePath);
     this.analyses.delete(filePath);
+    this.clearResolutionCaches();
   }
 
   getText(filePath: string): string | undefined {
@@ -126,6 +162,11 @@ export class TemplateRepository {
   getAnalysis(filePath: string): TemplateAnalysis | undefined {
     const text = this.templates.get(filePath);
     if (text === undefined) return undefined;
+    return this.getAnalysisFor(filePath, text);
+  }
+
+  /** Analyzes the given text, reusing the cache when it is unchanged. */
+  getAnalysisFor(filePath: string, text: string): TemplateAnalysis {
     const cached = this.analyses.get(filePath);
     if (cached && cached.text === text) return cached.analysis;
     const analysis = parseTemplate(text, this.settingsFor(filePath));
@@ -139,6 +180,14 @@ export class TemplateRepository {
    */
   resolveImport(importPath: string, fromPath: string): ResolvedImport | undefined {
     if (!importPath) return undefined;
+    const cacheKey = `${fromPath}\u0000${importPath}`;
+    if (this.importCache.has(cacheKey)) return this.importCache.get(cacheKey);
+    const resolved = this.resolveImportUncached(importPath, fromPath);
+    this.importCache.set(cacheKey, resolved);
+    return resolved;
+  }
+
+  private resolveImportUncached(importPath: string, fromPath: string): ResolvedImport | undefined {
     const normalized = normalizeImportPath(importPath);
 
     if (normalized.startsWith('/')) {
@@ -169,12 +218,22 @@ export class TemplateRepository {
    * Namespace exported by a template: macros, functions, namespace variables
    * and imports (recursively, with cycle protection).
    */
-  getTemplateNamespace(filePath: string, stack: Set<string> = new Set()): Namespace | undefined {
+  getTemplateNamespace(
+    filePath: string,
+    stack: Set<string> = new Set(),
+    dependencies?: Set<string>
+  ): Namespace | undefined {
     if (stack.has(filePath)) return new Map();
+    const topLevel = stack.size === 0 && dependencies === undefined;
+    if (topLevel) {
+      const cached = this.namespaceCache.get(filePath);
+      if (cached) return cached.namespace;
+    }
     const analysis = this.getAnalysis(filePath);
     if (!analysis) return undefined;
     const nextStack = new Set(stack);
     nextStack.add(filePath);
+    const trackedDependencies = dependencies ?? new Set<string>();
     const namespace: Namespace = new Map();
 
     for (const macro of analysis.macros) {
@@ -210,8 +269,9 @@ export class TemplateRepository {
       if (!imp.alias) continue;
       const resolved = this.resolveImport(imp.path, filePath);
       if (!resolved) continue;
+      if (resolved.path) trackedDependencies.add(resolved.path);
       const nested = resolved.path
-        ? this.getTemplateNamespace(resolved.path, nextStack)
+        ? this.getTemplateNamespace(resolved.path, nextStack, trackedDependencies)
         : resolved.builtin
           ? this.builtinNamespaces.get(resolved.builtin)
           : undefined;
@@ -234,6 +294,9 @@ export class TemplateRepository {
       });
     }
 
+    if (topLevel) {
+      this.namespaceCache.set(filePath, { namespace, dependencies: trackedDependencies });
+    }
     return namespace;
   }
 
@@ -265,6 +328,9 @@ export class TemplateRepository {
 
   /** Relative paths of all templates available for completion. */
   templateSuggestions(fromPath: string): string[] {
+    const cacheKey = `${fromPath}\u0000${this.options.templateRoots.join('\u0000')}`;
+    const cached = this.suggestionsCache.get(cacheKey);
+    if (cached) return cached;
     const suggestions = new Set<string>();
     const fromDir = path.dirname(fromPath);
     for (const file of this.templates.keys()) {
@@ -283,7 +349,9 @@ export class TemplateRepository {
     if (!this.templates.has(path.resolve(path.dirname(fromPath), 'spring.ftl'))) {
       suggestions.add('/spring.ftl');
     }
-    return [...suggestions].sort((a, b) => a.localeCompare(b));
+    const result = [...suggestions].sort((a, b) => a.localeCompare(b));
+    this.suggestionsCache.set(cacheKey, result);
+    return result;
   }
 
   getAliases(fromPath: string, offset?: number): { alias: string; namespace: Namespace }[] {

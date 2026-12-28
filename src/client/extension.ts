@@ -194,7 +194,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     ],
     initializationOptions,
     outputChannel: output,
-    diagnosticCollectionName: 'freeMarkerFriend'
+    diagnosticCollectionName: 'freeMarkerFriend',
+    middleware: {
+      provideCompletionItem: (document, position, context, token, next) =>
+        document.languageId === 'ftl' ? next(document, position, context, token) : undefined,
+      provideDefinition: (document, position, token, next) =>
+        document.languageId === 'ftl' ? next(document, position, token) : undefined,
+      provideDocumentFormattingEdits: (document, options, token, next) =>
+        document.languageId === 'ftl' ? next(document, options, token) : undefined,
+      provideDocumentRangeFormattingEdits: (document, range, options, token, next) =>
+        document.languageId === 'ftl' ? next(document, range, options, token) : undefined,
+      provideCodeActions: (document, range, context, token, next) =>
+        document.languageId === 'ftl' ? next(document, range, context, token) : undefined
+    }
   };
 
   client = new LanguageClient(

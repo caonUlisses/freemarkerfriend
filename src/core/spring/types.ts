@@ -88,6 +88,7 @@ export function parseTypeString(raw: string): ParsedType {
 export class JavaTypeIndex {
   private byFqn = new Map<string, JavaClassInfo>();
   private bySimple = new Map<string, JavaClassInfo[]>();
+  private propertiesCache = new Map<string, ResolvedProperty[]>();
 
   constructor(files: JavaFileInfo[]) {
     for (const file of files) {
@@ -192,6 +193,9 @@ export class JavaTypeIndex {
   }
 
   propertiesOf(type: ResolvedType): ResolvedProperty[] {
+    const cacheKey = `${type.fqn ?? ''}\u0000${type.display}\u0000${type.arrayDims}`;
+    const cached = this.propertiesCache.get(cacheKey);
+    if (cached) return cached;
     const cls = this.classOf(type);
     if (!cls) return [];
     const context: TypeContext = { packageName: cls.packageName, imports: cls.imports };
@@ -211,7 +215,9 @@ export class JavaTypeIndex {
       if (!resolved) continue;
       byName.set(prop.name, { name: prop.name, type: resolved, kind: prop.kind });
     }
-    return [...byName.values()];
+    const result = [...byName.values()];
+    this.propertiesCache.set(cacheKey, result);
+    return result;
   }
 
   propertyType(type: ResolvedType, propertyName: string): ResolvedType | undefined {

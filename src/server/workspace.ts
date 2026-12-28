@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { ClientSettings, ExtraModelAttributeSetting } from '../protocol';
+import { ClientSettings } from '../protocol';
 import { TemplateRepository, isTemplateFile } from '../core/repository';
 import { TemplateAnalysis, parseTemplate } from '../core/parser';
 import { SyntaxSettings, DEFAULT_SYNTAX_SETTINGS } from '../core/syntax';
@@ -206,9 +206,7 @@ function globToRegExp(glob: string): RegExp {
   return new RegExp(`${out}$`);
 }
 
-function matchesExtra(extra: ExtraModelAttributeSetting, templatePath: string, roots: string[]): boolean {
-  const pattern = (extra.views && extra.views.trim()) || '**/*';
-  const regex = globToRegExp(pattern.replace(/\\/g, '/'));
+function matchesExtraGlob(regex: RegExp, templatePath: string, roots: string[]): boolean {
   for (const root of roots) {
     const rel = path.relative(root, templatePath).replace(/\\/g, '/');
     if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) continue;
@@ -242,6 +240,8 @@ export class WorkspaceIndex {
   javaTypes = new JavaTypeIndex([]);
   bindingsByTemplate = new Map<string, ModelAttribute[]>();
   repository: TemplateRepository;
+  private bindingsByProject = new Map<string, Map<string, ModelAttribute[]>>();
+  private lensCache = new Map<string, { text: string; lenses: ControllerViewLens[] }>();
 
   constructor(
     public readonly root: string,
@@ -321,15 +321,27 @@ export class WorkspaceIndex {
     this.templates = templates;
     this.javaFiles = java;
     this.projects = this.discoverProjects(scan);
-    this.templateRoots = this.computeTemplateRoots(scan);
+    this.templateRoots = this.computeTemplateRoots();
     this.repository = new TemplateRepository(this.templates, {
       templateRoots: this.templateRoots,
       syntaxSettingsForPath: p => this.syntaxSettingsFor(p)
     });
+    this.bindingsByProject.clear();
+    this.lensCache.clear();
     this.recomputeDerived();
   }
 
-  private computeTemplateRoots(scan: ScanResult): string[] {
+  private refreshTemplateRoots(): void {
+    this.templateRoots = this.computeTemplateRoots();
+    this.repository.setTemplateRoots(this.templateRoots);
+  }
+
+  updateSettings(settings: ClientSettings): void {
+    this.settings = settings;
+    this.lensCache.clear();
+  }
+
+  private computeTemplateRoots(): string[] {
     const roots = new Set<string>();
     for (const project of this.projects) {
       for (const root of project.templateRoots) roots.add(normalizePathKey(root));
@@ -376,25 +388,83 @@ export class WorkspaceIndex {
     return DEFAULT_SYNTAX_SETTINGS;
   }
 
-  private recomputeDerived(): void {
+  private rebuildJavaTypes(): void {
     this.javaTypes = new JavaTypeIndex([...this.javaFiles.values()]);
-    const merged = new Map<string, ModelAttribute[]>();
-    const knownTemplates = new Set(this.templates.keys());
-    const extraRoots = this.resolveAdditionalRoots();
+  }
 
+  private javaFilesByProject(): Map<string, JavaFileInfo[]> {
+    const byProject = new Map<string, JavaFileInfo[]>();
+    for (const [file, info] of this.javaFiles) {
+      const project = this.projectForPath(file);
+      if (!project) continue;
+      const list = byProject.get(project.root) ?? [];
+      list.push(info);
+      byProject.set(project.root, list);
+    }
+    return byProject;
+  }
+
+  private rebuildProjectBindings(
+    project: ProjectInfo,
+    javaFiles: JavaFileInfo[],
+    knownTemplates: Set<string>
+  ): Map<string, ModelAttribute[]> {
+    const bindings = buildTemplateBindings({
+      templateRoots: project.templateRoots,
+      suffix: project.config.suffix,
+      javaFiles,
+      knownTemplatePaths: knownTemplates
+    });
+    const map = new Map<string, ModelAttribute[]>();
+    for (const [templatePath, list] of groupBindingsByTemplate(bindings)) {
+      const attributes = map.get(templatePath) ?? [];
+      for (const binding of list) attributes.push(...binding.attributes);
+      map.set(templatePath, attributes);
+    }
+    return map;
+  }
+
+  private recomputeBindings(affectedProjectRoot?: string): void {
+    const knownTemplates = new Set(this.templates.keys());
+    const javaByProject = this.javaFilesByProject();
+    const full = affectedProjectRoot === undefined;
+
+    if (full) {
+      this.bindingsByProject.clear();
+      for (const project of this.projects) {
+        this.bindingsByProject.set(
+          project.root,
+          this.rebuildProjectBindings(project, javaByProject.get(project.root) ?? [], knownTemplates)
+        );
+      }
+    } else {
+      const activeRoots = new Set(this.projects.map(project => project.root));
+      for (const root of [...this.bindingsByProject.keys()]) {
+        if (!activeRoots.has(root)) this.bindingsByProject.delete(root);
+      }
+      const affected = this.projects.find(project => project.root === affectedProjectRoot);
+      if (affected) {
+        this.bindingsByProject.set(
+          affected.root,
+          this.rebuildProjectBindings(affected, javaByProject.get(affected.root) ?? [], knownTemplates)
+        );
+      }
+      for (const project of this.projects) {
+        if (this.bindingsByProject.has(project.root)) continue;
+        this.bindingsByProject.set(
+          project.root,
+          this.rebuildProjectBindings(project, javaByProject.get(project.root) ?? [], knownTemplates)
+        );
+      }
+    }
+
+    const merged = new Map<string, ModelAttribute[]>();
     for (const project of this.projects) {
-      const javaFiles = [...this.javaFiles.entries()]
-        .filter(([file]) => this.projectForPath(file)?.root === project.root)
-        .map(([, info]) => info);
-      const bindings = buildTemplateBindings({
-        templateRoots: project.templateRoots,
-        suffix: project.config.suffix,
-        javaFiles,
-        knownTemplatePaths: knownTemplates
-      });
-      for (const [templatePath, list] of groupBindingsByTemplate(bindings)) {
+      const projectBindings = this.bindingsByProject.get(project.root);
+      if (!projectBindings) continue;
+      for (const [templatePath, list] of projectBindings) {
         const existing = merged.get(templatePath) ?? [];
-        for (const binding of list) existing.push(...binding.attributes);
+        for (const attribute of list) existing.push(attribute);
         merged.set(templatePath, existing);
       }
     }
@@ -406,9 +476,15 @@ export class WorkspaceIndex {
     }
 
     // Manually configured extra attributes.
-    if (this.settings.extraModelAttributes?.length) {
-      const candidateTemplates = new Set<string>([...knownTemplates]);
-      for (const templatePath of candidateTemplates) {
+    const configuredExtras = (this.settings.extraModelAttributes ?? [])
+      .filter(extra => extra && typeof extra.name === 'string' && extra.name.trim());
+    if (configuredExtras.length) {
+      const extraRoots = this.resolveAdditionalRoots();
+      const compiledExtras = configuredExtras.map(extra => ({
+        extra,
+        regex: globToRegExp(((extra.views && extra.views.trim()) || '**/*').replace(/\\/g, '/'))
+      }));
+      for (const templatePath of knownTemplates) {
         const project = this.projectForPath(templatePath);
         const roots = [
           ...(project?.templateRoots ?? []),
@@ -416,8 +492,8 @@ export class WorkspaceIndex {
           ...extraRoots
         ];
         const extras: ModelAttribute[] = [];
-        for (const extra of this.settings.extraModelAttributes) {
-          if (!extra.name || !matchesExtra(extra, templatePath, roots)) continue;
+        for (const { extra, regex } of compiledExtras) {
+          if (!matchesExtraGlob(regex, templatePath, roots)) continue;
           extras.push({
             name: extra.name,
             type: extra.type
@@ -435,6 +511,11 @@ export class WorkspaceIndex {
     this.bindingsByTemplate = merged;
   }
 
+  private recomputeDerived(affectedProjectRoot?: string): void {
+    this.rebuildJavaTypes();
+    this.recomputeBindings(affectedProjectRoot);
+  }
+
   getModelAttributes(templatePath: string): ModelAttribute[] {
     return this.bindingsByTemplate.get(path.resolve(templatePath)) ?? [];
   }
@@ -442,6 +523,9 @@ export class WorkspaceIndex {
   /** CodeLens targets for views returned by controllers in a Java document. */
   getControllerViewLenses(filePath: string, text: string): ControllerViewLens[] {
     if (!this.settings.springEnabled || this.settings.controllerCodeLens === false) return [];
+    const key = normalizePathKey(filePath);
+    const cached = this.lensCache.get(key);
+    if (cached && cached.text === text) return cached.lenses;
     const project = this.projectForPath(filePath);
     const templateRoots = project?.templateRoots ?? this.templateRoots;
     if (!templateRoots.length) return [];
@@ -465,6 +549,8 @@ export class WorkspaceIndex {
         }
       }
     }
+    if (this.lensCache.size >= 64) this.lensCache.clear();
+    this.lensCache.set(key, { text, lenses });
     return lenses;
   }
 
@@ -501,7 +587,6 @@ export class WorkspaceIndex {
   updateTemplateText(filePath: string, text: string): void {
     const abs = normalizePathKey(filePath);
     if (this.templates.get(abs) === text) return;
-    this.templates.set(abs, text);
     this.repository.setText(abs, text);
   }
 
@@ -510,22 +595,25 @@ export class WorkspaceIndex {
     const abs = normalizePathKey(filePath);
     if (isTemplateFile(abs)) {
       if (type === 'deleted') {
-        this.templates.delete(abs);
         this.repository.deleteText(abs);
-        this.reload();
+        this.refreshTemplateRoots();
+        this.lensCache.clear();
+        this.recomputeBindings();
         return;
       }
       const text = safeRead(abs);
       if (text === undefined) return;
-      if (type === 'created' || !this.templates.has(abs)) {
-        this.reload();
-        return;
-      }
-      this.templates.set(abs, text);
+      const existed = this.templates.has(abs);
       this.repository.setText(abs, text);
+      if (!existed) {
+        this.refreshTemplateRoots();
+        this.lensCache.clear();
+        this.recomputeBindings();
+      }
       return;
     }
     if (abs.endsWith('.java')) {
+      const project = this.projectForPath(abs);
       if (type === 'deleted') {
         this.javaFiles.delete(abs);
       } else {
@@ -533,7 +621,12 @@ export class WorkspaceIndex {
         if (text === undefined) return;
         this.javaFiles.set(abs, parseJavaFile(text, abs));
       }
-      this.recomputeDerived();
+      this.lensCache.delete(abs);
+      if (project) {
+        this.recomputeDerived(project.root);
+      } else {
+        this.rebuildJavaTypes();
+      }
       return;
     }
     if (isBuildOrConfigFile(abs)) {

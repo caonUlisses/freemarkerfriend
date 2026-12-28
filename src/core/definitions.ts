@@ -4,8 +4,7 @@ import {
   TagInfo,
   TemplateAnalysis,
   constructAt,
-  parseImportArgs,
-  parseTemplate
+  parseImportArgs
 } from './parser';
 import { TemplateRepository, NamespaceMember, Namespace } from './repository';
 
@@ -469,7 +468,7 @@ export function getDefinitions(
   options: DefinitionOptions
 ): DefinitionResult | undefined {
   const { repository } = options;
-  const analysis = parseTemplate(text, repository.settingsFor(filePath));
+  const analysis = repository.getAnalysisFor(filePath, text);
   const found = constructAt(analysis, offset);
   if (!found) return undefined;
 

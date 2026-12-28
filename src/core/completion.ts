@@ -12,8 +12,7 @@ import {
   TagInfo,
   TemplateAnalysis,
   VariableDef,
-  constructAt,
-  parseTemplate
+  constructAt
 } from './parser';
 import { ModelAttribute } from './spring/bindings';
 import { JavaTypeIndex, ResolvedType } from './spring/types';
@@ -59,9 +58,12 @@ export interface CompletionOptions {
 
 class CompletionBuilder {
   readonly items: CompletionCandidate[] = [];
+  private seen = new Set<string>();
 
   add(item: CompletionCandidate): void {
-    if (this.items.some(existing => existing.label === item.label && existing.replaceStart === item.replaceStart)) return;
+    const key = `${item.label}\u0000${item.replaceStart}`;
+    if (this.seen.has(key)) return;
+    this.seen.add(key);
     this.items.push(item);
   }
 }
@@ -82,7 +84,7 @@ export function getCompletions(
   options: CompletionOptions
 ): CompletionCandidate[] {
   const { repository } = options;
-  const analysis = parseTemplate(text, repository.settingsFor(filePath));
+  const analysis = repository.getAnalysisFor(filePath, text);
   const found = constructAt(analysis, offset);
   if (!found) return [];
   if (found.tag) return completeTag(analysis, found.tag, text, offset, filePath, options);
@@ -703,7 +705,7 @@ function resolveExpressionChainType(
 
 /** Used in tests and by the server to validate a template path. */
 export function completionDebugInfo(text: string, offset: number, filePath: string, options: CompletionOptions): object {
-  const analysis = parseTemplate(text, options.repository.settingsFor(filePath));
+  const analysis = options.repository.getAnalysisFor(filePath, text);
   return { syntax: analysis.syntax, macros: analysis.macros, imports: analysis.imports, found: constructAt(analysis, offset) };
 }
 

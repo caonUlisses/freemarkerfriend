@@ -669,21 +669,39 @@ function parseMacroName(rawArgs: string): string {
   return match ? match[1] : '';
 }
 
+function containingConstruct<T extends { start: number; end: number; incomplete?: boolean }>(
+  items: T[],
+  offset: number
+): T | undefined {
+  let low = 0;
+  let high = items.length - 1;
+  let candidate = -1;
+  while (low <= high) {
+    const mid = (low + high) >> 1;
+    if (items[mid].start <= offset) {
+      candidate = mid;
+      low = mid + 1;
+    } else {
+      high = mid - 1;
+    }
+  }
+  if (candidate < 0) return undefined;
+  const item = items[candidate];
+  const inside = item.incomplete
+    ? offset >= item.start && offset <= item.end
+    : offset >= item.start && offset < item.end;
+  return inside ? item : undefined;
+}
+
 /** FTL construct (tag or interpolation) containing the given position. */
 export function constructAt(
   analysis: TemplateAnalysis,
   offset: number
 ): { tag?: TagInfo; interpolation?: InterpolationInfo } | undefined {
-  for (const tag of analysis.tags) {
-    const inside = tag.incomplete ? offset >= tag.start && offset <= tag.end : offset >= tag.start && offset < tag.end;
-    if (inside) return { tag };
-  }
-  for (const interp of analysis.interpolations) {
-    const inside = interp.incomplete
-      ? offset >= interp.start && offset <= interp.end
-      : offset >= interp.start && offset < interp.end;
-    if (inside) return { interpolation: interp };
-  }
+  const tag = containingConstruct(analysis.tags, offset);
+  if (tag) return { tag };
+  const interpolation = containingConstruct(analysis.interpolations, offset);
+  if (interpolation) return { interpolation };
   return undefined;
 }
 

@@ -130,42 +130,29 @@ function isInWorkspaceTemplates(ws: WorkspaceIndex, filePath: string): boolean {
  */
 function refreshOpenDocuments(ws: WorkspaceIndex): void {
   for (const doc of documents.all()) {
-    if (doc.languageId !== 'ftl') continue;
     const filePath = uriToPath(doc.uri);
-    if (!filePath || !isInWorkspaceTemplates(ws, filePath)) continue;
+    if (!filePath || !/\.(ftl|ftlh|ftlx)$/i.test(filePath)) continue;
+    if (!isInWorkspaceTemplates(ws, filePath)) continue;
     ws.updateTemplateText(filePath, doc.getText());
   }
 }
 
-function offsetAt(text: string, position: Position): number {
-  const lines = text.split('\n');
-  const line = Math.max(0, Math.min(position.line, lines.length - 1));
-  let offset = 0;
-  for (let i = 0; i < line; i++) offset += lines[i].length + 1;
-  return offset + Math.max(0, Math.min(position.character, lines[line]?.length ?? 0));
+function syncOpenTemplate(document: TextDocument): void {
+  const filePath = uriToPath(document.uri);
+  if (!filePath || !/\.(ftl|ftlh|ftlx)$/i.test(filePath)) return;
+  const ws = workspaceForPath(filePath);
+  if (!ws || !isInWorkspaceTemplates(ws, filePath)) return;
+  ws.updateTemplateText(filePath, document.getText());
 }
 
-function rangeAt(text: string, range: OffsetRange) {
+function rangeAt(doc: TextDocument, range: OffsetRange) {
   return {
-    start: positionAt(text, range.start),
-    end: positionAt(text, range.end)
+    start: doc.positionAt(range.start),
+    end: doc.positionAt(range.end)
   };
 }
 
-function positionAt(text: string, offset: number): Position {
-  const bounded = Math.max(0, Math.min(offset, text.length));
-  let line = 0;
-  let lastLineStart = 0;
-  for (let i = 0; i < bounded; i++) {
-    if (text.charCodeAt(i) === 10) {
-      line++;
-      lastLineStart = i + 1;
-    }
-  }
-  return { line, character: bounded - lastLineStart };
-}
-
-function toCompletionItem(text: string, candidate: CompletionCandidate): CompletionItem {
+function toCompletionItem(doc: TextDocument, candidate: CompletionCandidate): CompletionItem {
   return {
     label: candidate.label,
     kind: COMPLETION_KIND[candidate.kind],
@@ -175,8 +162,8 @@ function toCompletionItem(text: string, candidate: CompletionCandidate): Complet
     filterText: candidate.filterText,
     textEdit: {
       range: {
-        start: positionAt(text, candidate.replaceStart),
-        end: positionAt(text, candidate.replaceEnd)
+        start: doc.positionAt(candidate.replaceStart),
+        end: doc.positionAt(candidate.replaceEnd)
       },
       newText: candidate.insertText
     },
@@ -208,7 +195,7 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
       textDocumentSync: TextDocumentSyncKind.Incremental,
       completionProvider: {
         resolveProvider: false,
-        triggerCharacters: ['<', '>', '[', ']', '#', '@', '?', '.', '=', '"', "'", '$', '{', '(', ',', ' ', ':']
+        triggerCharacters: ['<', '[', '#', '@', '?', '.', '=', '"', "'", '$', '{', '(', ',', ' ', ':']
       },
       definitionProvider: true,
       documentFormattingProvider: true,
@@ -255,9 +242,8 @@ connection.onCompletion((params): CompletionList => {
   if (!doc || !filePath || !isTemplateDocument(doc, filePath)) return { isIncomplete: false, items: [] };
   const ws = workspaceForPath(filePath) ?? ensureWorkspaceForPath(filePath);
   const text = doc.getText();
-  refreshOpenDocuments(ws);
   ws.updateTemplateText(filePath, text);
-  const offset = offsetAt(text, params.position);
+  const offset = doc.offsetAt(params.position);
 
   const candidates = getCompletions(text, offset, filePath, {
     repository: ws.repository,
@@ -268,7 +254,7 @@ connection.onCompletion((params): CompletionList => {
 
   return {
     isIncomplete: false,
-    items: candidates.map(candidate => toCompletionItem(text, candidate))
+    items: candidates.map(candidate => toCompletionItem(doc, candidate))
   };
 });
 
@@ -278,47 +264,90 @@ connection.onDefinition((params) => {
   if (!doc || !filePath || !isTemplateDocument(doc, filePath)) return null;
   const ws = workspaceForPath(filePath) ?? ensureWorkspaceForPath(filePath);
   const text = doc.getText();
-  refreshOpenDocuments(ws);
   ws.updateTemplateText(filePath, text);
 
-  const definition = getDefinitions(text, offsetAt(text, params.position), filePath, {
+  const definition = getDefinitions(text, doc.offsetAt(params.position), filePath, {
     repository: ws.repository
   });
   if (!definition) return null;
 
   const targetText = ws.repository.getText(definition.filePath);
   if (targetText === undefined) return null;
+  const targetUri = pathToFileURL(definition.filePath).href;
+  const targetDoc = TextDocument.create(targetUri, 'ftl', 0, targetText);
   return [{
-    originSelectionRange: rangeAt(text, definition.originSelectionRange),
-    targetUri: pathToFileURL(definition.filePath).href,
-    targetRange: rangeAt(targetText, definition.targetRange),
-    targetSelectionRange: rangeAt(targetText, definition.targetSelectionRange)
+    originSelectionRange: rangeAt(doc, definition.originSelectionRange),
+    targetUri,
+    targetRange: rangeAt(targetDoc, definition.targetRange),
+    targetSelectionRange: rangeAt(targetDoc, definition.targetSelectionRange)
   }];
 });
 
-connection.onDidChangeWatchedFiles(params => {
+type WatchedChangeType = 'created' | 'changed' | 'deleted';
+const pendingWatchedChanges = new Map<string, WatchedChangeType>();
+let watchedFilesTimer: ReturnType<typeof setTimeout> | undefined;
+
+function mergeWatchedType(
+  previous: WatchedChangeType | undefined,
+  next: WatchedChangeType
+): WatchedChangeType {
+  if (!previous) return next;
+  if (next === 'deleted') return 'deleted';
+  if (previous === 'created') return 'created';
+  return next;
+}
+
+function flushWatchedChanges(): void {
+  watchedFilesTimer = undefined;
+  if (!pendingWatchedChanges.size) return;
+  const changes = [...pendingWatchedChanges.entries()];
+  pendingWatchedChanges.clear();
   const touched = new Set<WorkspaceIndex>();
-  for (const change of params.changes) {
-    const filePath = uriToPath(change.uri);
-    if (!filePath) continue;
+  for (const [filePath, type] of changes) {
     const ws = workspaceForPath(filePath);
     if (!ws) continue;
-    const type = change.type === FileChangeType.Created ? 'created'
-      : change.type === FileChangeType.Deleted ? 'deleted' : 'changed';
     ws.handleFileEvent(filePath, type);
     touched.add(ws);
   }
   for (const ws of touched) refreshOpenDocuments(ws);
   if (touched.size) refreshCodeLenses();
+}
+
+connection.onDidChangeWatchedFiles(params => {
+  for (const change of params.changes) {
+    const filePath = uriToPath(change.uri);
+    if (!filePath) continue;
+    const type: WatchedChangeType = change.type === FileChangeType.Created ? 'created'
+      : change.type === FileChangeType.Deleted ? 'deleted' : 'changed';
+    pendingWatchedChanges.set(
+      filePath,
+      mergeWatchedType(pendingWatchedChanges.get(filePath), type)
+    );
+  }
+  if (!pendingWatchedChanges.size) return;
+  if (watchedFilesTimer) clearTimeout(watchedFilesTimer);
+  watchedFilesTimer = setTimeout(flushWatchedChanges, 100);
 });
+
+function workspaceSettingsChanged(previous: ClientSettings, next: ClientSettings): boolean {
+  return previous.springEnabled !== next.springEnabled ||
+    JSON.stringify(previous.extraModelAttributes) !== JSON.stringify(next.extraModelAttributes) ||
+    JSON.stringify(previous.additionalTemplateRoots) !== JSON.stringify(next.additionalTemplateRoots);
+}
 
 connection.onDidChangeConfiguration((params: DidChangeConfigurationParams) => {
   const raw = (params.settings as any)?.freeMarkerFriend ?? params.settings;
+  const previous = clientSettings;
   clientSettings = sanitizeSettings(raw);
-  const roots = workspaces.map(ws => ws.root);
-  createWorkspaces(roots);
-  for (const ws of workspaces) refreshOpenDocuments(ws);
-  refreshCodeLenses();
+  if (workspaceSettingsChanged(previous, clientSettings)) {
+    const roots = workspaces.map(ws => ws.root);
+    createWorkspaces(roots);
+    for (const ws of workspaces) refreshOpenDocuments(ws);
+    refreshCodeLenses();
+    return;
+  }
+  for (const ws of workspaces) ws.updateSettings(clientSettings);
+  if (previous.controllerCodeLens !== clientSettings.controllerCodeLens) refreshCodeLenses();
 });
 
 connection.onDocumentFormatting((params) => {
@@ -333,7 +362,7 @@ connection.onDocumentFormatting((params) => {
     indentHtml: clientSettings.formatIndentHtml !== false
   });
   if (!edit) return [];
-  return [{ range: rangeAt(text, { start: edit.start, end: edit.end }), newText: edit.newText }];
+  return [{ range: rangeAt(doc, { start: edit.start, end: edit.end }), newText: edit.newText }];
 });
 
 connection.onDocumentRangeFormatting((params) => {
@@ -352,7 +381,7 @@ connection.onDocumentRangeFormatting((params) => {
     range: { startLine: params.range.start.line, endLine }
   });
   if (!edit) return [];
-  return [{ range: rangeAt(text, { start: edit.start, end: edit.end }), newText: edit.newText }];
+  return [{ range: rangeAt(doc, { start: edit.start, end: edit.end }), newText: edit.newText }];
 });
 
 connection.onCodeAction((params) => {
@@ -362,8 +391,8 @@ connection.onCodeAction((params) => {
   const ws = workspaceForPath(filePath) ?? ensureWorkspaceForPath(filePath);
   const text = doc.getText();
   const selection = {
-    start: offsetAt(text, params.range.start),
-    end: offsetAt(text, params.range.end)
+    start: doc.offsetAt(params.range.start),
+    end: doc.offsetAt(params.range.end)
   };
   if (!canExtractMacro(text, ws.syntaxSettingsFor(filePath), selection).ok) return [];
   return [{
@@ -405,8 +434,8 @@ connection.onExecuteCommand(async (params) => {
   const text = doc.getText();
   const ws = workspaceForPath(filePath) ?? ensureWorkspaceForPath(filePath);
   const selection = {
-    start: offsetAt(text, range.start as Position),
-    end: offsetAt(text, range.end as Position)
+    start: doc.offsetAt(range.start as Position),
+    end: doc.offsetAt(range.end as Position)
   };
   const result = extractMacro(
     text,
@@ -420,7 +449,7 @@ connection.onExecuteCommand(async (params) => {
   );
   if (!result.ok) return { ok: false, message: result.error };
   const edits = result.edits.map(edit => ({
-    range: rangeAt(text, { start: edit.start, end: edit.end }),
+    range: rangeAt(doc, { start: edit.start, end: edit.end }),
     newText: edit.newText
   }));
   const applied = await connection.workspace.applyEdit({
@@ -440,7 +469,7 @@ connection.onCodeLens((params) => {
   if (!ws) return [];
   const text = doc.getText();
   return ws.getControllerViewLenses(filePath, text).map(lens => ({
-    range: rangeAt(text, { start: lens.start, end: lens.end }),
+    range: rangeAt(doc, { start: lens.start, end: lens.end }),
     command: {
       title: lens.exists
         ? `Open view: ${lens.relativePath}`
@@ -474,6 +503,9 @@ try {
 } catch {
   // Clients without support for workspace/didChangeWorkspaceFolders.
 }
+
+documents.onDidOpen(event => syncOpenTemplate(event.document));
+documents.onDidChangeContent(event => syncOpenTemplate(event.document));
 
 documents.onDidClose(event => {
   const filePath = uriToPath(event.document.uri);

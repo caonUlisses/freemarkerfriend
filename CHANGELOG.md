@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0
+
+- LSP performance improvements: cached template analyses, namespaces, imports and template suggestions; incremental template/Java index updates; debounced file watcher events; document-based position mapping; scoped Spring binding recomputation; and reduced unnecessary requests on Java files.
+
 ## 0.4.0
 
 - Extract macro code action for selected template blocks, inserting the macro after `<#ftl>` and imports with automatic parameters for loop, macro and local variables.

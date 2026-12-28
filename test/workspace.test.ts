@@ -186,6 +186,31 @@ describe('WorkspaceIndex / Spring', () => {
     expect(names).not.toContain('filter');
   });
 
+  it('updates template bindings and CodeLens incrementally when templates are created or deleted', () => {
+    setupBase();
+    const controllerSource = CONTROLLER.replace(
+      '    return "users/list";\n  }\n}',
+      `    model.addAttribute("report", new Filter());\n    return "reports/index";\n  }\n}`
+    );
+    const controller = write('src/main/java/com/example/demo/web/UsersController.java', controllerSource);
+    const ws = new WorkspaceIndex(root, DEFAULT_CLIENT_SETTINGS);
+    const reportTemplate = path.join(root, 'src/main/resources/templates/reports/index.ftl');
+    expect(ws.getModelAttributes(reportTemplate).map(a => a.name)).not.toContain('report');
+
+    const before = ws.getControllerViewLenses(controller, controllerSource);
+    expect(before.find(lens => lens.viewName === 'reports/index')?.exists).toBe(false);
+
+    write('src/main/resources/templates/reports/index.ftl', '<h1>Reports</h1>');
+    ws.handleFileEvent(reportTemplate, 'created');
+    expect(ws.getModelAttributes(reportTemplate).map(a => a.name)).toContain('report');
+    const after = ws.getControllerViewLenses(controller, controllerSource);
+    expect(after.find(lens => lens.viewName === 'reports/index')?.exists).toBe(true);
+
+    fs.rmSync(reportTemplate);
+    ws.handleFileEvent(reportTemplate, 'deleted');
+    expect(ws.getModelAttributes(reportTemplate).map(a => a.name)).not.toContain('report');
+  });
+
   it('builds controller view CodeLens targets for existing and missing templates', () => {
     setupBase();
     const controllerSource = CONTROLLER.replace(
