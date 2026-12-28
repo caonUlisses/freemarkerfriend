@@ -181,6 +181,56 @@ export async function run(): Promise<void> {
     fs.rmSync(path.dirname(reportsPath), { recursive: true, force: true });
   }
 
+  // Formatting: whole document and selected line range.
+  const formatPath = path.join(root, 'src/main/resources/templates/format-check.ftl');
+  const rangeFormatPath = path.join(root, 'src/main/resources/templates/format-range-check.ftl');
+  try {
+    fs.writeFileSync(formatPath, '<div>\n<#if user.active>\n<p>${user.name}</p>\n</#if>\n</div>\n', 'utf8');
+    const formatDoc = await vscode.workspace.openTextDocument(formatPath);
+    await vscode.window.showTextDocument(formatDoc);
+    await sleep(300);
+    const editorTabSize = vscode.window.activeTextEditor?.options.tabSize;
+    const unit = ' '.repeat(typeof editorTabSize === 'number' ? editorTabSize : 4);
+    const expectedFormatted = `<div>\n${unit}<#if user.active>\n${unit}${unit}<p>\${user.name}</p>\n${unit}</#if>\n</div>\n`;
+    for (let attempt = 0; attempt < 40 && formatDoc.getText() !== expectedFormatted; attempt++) {
+      await vscode.commands.executeCommand('editor.action.formatDocument');
+      await sleep(250);
+    }
+    assert.strictEqual(
+      formatDoc.getText(),
+      expectedFormatted,
+      `unexpected formatted document: ${JSON.stringify(formatDoc.getText())}`
+    );
+    console.log('FRIEND: format document ok');
+
+    fs.writeFileSync(rangeFormatPath, '<div>\n<#if x>\n<p>a</p>\n</#if>\n</div>\n', 'utf8');
+    const rangeDoc = await vscode.workspace.openTextDocument(rangeFormatPath);
+    await vscode.window.showTextDocument(rangeDoc);
+    let rangeEdits: vscode.TextEdit[] = [];
+    for (let attempt = 0; attempt < 20 && !rangeEdits.length; attempt++) {
+      rangeEdits = await vscode.commands.executeCommand<vscode.TextEdit[]>(
+        'vscode.executeFormatRangeProvider',
+        rangeDoc.uri,
+        new vscode.Range(2, 0, 2, 12),
+        { tabSize: 2, insertSpaces: true }
+      ) ?? [];
+      if (!rangeEdits.length) await sleep(200);
+    }
+    assert.ok(rangeEdits.length > 0, 'range formatting returned no edits');
+    const workspaceEdit = new vscode.WorkspaceEdit();
+    for (const item of rangeEdits) workspaceEdit.replace(rangeDoc.uri, item.range, item.newText);
+    await vscode.workspace.applyEdit(workspaceEdit);
+    assert.strictEqual(
+      rangeDoc.getText(),
+      '<div>\n<#if x>\n    <p>a</p>\n</#if>\n</div>\n',
+      `unexpected range formatting result: ${JSON.stringify(rangeDoc.getText())}`
+    );
+    console.log('FRIEND: format range ok');
+  } finally {
+    fs.rmSync(formatPath, { force: true });
+    fs.rmSync(rangeFormatPath, { force: true });
+  }
+
   // Emmet: the configuration default must map ftl to html.
   const emmet = vscode.workspace.getConfiguration('emmet').get<Record<string, string>>('includeLanguages') ?? {};
   assert.strictEqual(emmet.ftl, 'html', `emmet.includeLanguages.ftl should be html; received: ${JSON.stringify(emmet)}`);

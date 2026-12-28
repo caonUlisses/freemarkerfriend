@@ -11,6 +11,7 @@ export interface ExtraModelAttributeSetting {
 export interface ClientSettings {
   springEnabled: boolean;
   controllerCodeLens: boolean;
+  formatIndentHtml: boolean;
   extraModelAttributes: ExtraModelAttributeSetting[];
   additionalTemplateRoots: string[];
 }
@@ -18,6 +19,7 @@ export interface ClientSettings {
 export const DEFAULT_CLIENT_SETTINGS: ClientSettings = {
   springEnabled: true,
   controllerCodeLens: true,
+  formatIndentHtml: true,
   extraModelAttributes: [],
   additionalTemplateRoots: []
 };

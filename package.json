@@ -1,8 +1,8 @@
 {
   "name": "freemarker-friend",
   "displayName": "FreeMarkerFriend",
-  "description": "FreeMarker for Spring Boot: syntax highlighting (tags and brackets), Emmet, macro and Model attribute autocomplete, and go to definition.",
-  "version": "0.2.0",
+  "description": "FreeMarker for Spring Boot: syntax highlighting (tags and brackets), Emmet, formatting, macro and Model attribute autocomplete, go to definition and controller view CodeLens.",
+  "version": "0.3.0",
   "publisher": "caonUlisses",
   "author": {
     "name": "Ulisses Caon"
@@ -93,6 +93,11 @@
           "type": "boolean",
           "default": true,
           "description": "Shows CodeLens actions on controller return lines to open or create the corresponding template."
+        },
+        "freeMarkerFriend.format.indentHtml": {
+          "type": "boolean",
+          "default": true,
+          "description": "Indents HTML elements together with FreeMarker directives when formatting templates."
         },
         "freeMarkerFriend.spring.extraModelAttributes": {
           "type": "array",

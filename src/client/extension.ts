@@ -22,6 +22,7 @@ function readSettings(): ClientSettings {
   return {
     springEnabled: config.get<boolean>('spring.enabled', true),
     controllerCodeLens: config.get<boolean>('spring.controllerCodeLens', true),
+    formatIndentHtml: config.get<boolean>('format.indentHtml', true),
     extraModelAttributes: Array.isArray(extra)
       ? extra.filter(e => e && typeof e.name === 'string' && e.name.trim())
       : [],

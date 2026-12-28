@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0
+
+- FreeMarker + HTML formatter for full documents and selections, with configurable HTML indentation (`freeMarkerFriend.format.indentHtml`).
+
 ## 0.2.0
 
 - Controller view CodeLens on return lines: `Open view` for existing templates and `Create view` for missing templates, controlled by `freeMarkerFriend.spring.controllerCodeLens`.

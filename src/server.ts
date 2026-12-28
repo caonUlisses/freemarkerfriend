@@ -24,6 +24,7 @@ import {
 } from './protocol';
 import { getCompletions, CompletionKind, CompletionCandidate } from './core/completion';
 import { getDefinitions, OffsetRange } from './core/definitions';
+import { formatTemplate } from './core/format';
 import { WorkspaceIndex, isInside } from './server/workspace';
 
 const connection = createConnection(ProposedFeatures.all);
@@ -57,6 +58,7 @@ function sanitizeSettings(raw: unknown): ClientSettings {
   return {
     springEnabled: value.springEnabled !== false,
     controllerCodeLens: value.controllerCodeLens !== false,
+    formatIndentHtml: value.formatIndentHtml !== false,
     extraModelAttributes: extra,
     additionalTemplateRoots: roots
   };
@@ -207,6 +209,8 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
         triggerCharacters: ['<', '>', '[', ']', '#', '@', '?', '.', '=', '"', "'", '$', '{', '(', ',', ' ', ':']
       },
       definitionProvider: true,
+      documentFormattingProvider: true,
+      documentRangeFormattingProvider: true,
       codeLensProvider: {
         resolveProvider: false
       },
@@ -307,6 +311,40 @@ connection.onDidChangeConfiguration((params: DidChangeConfigurationParams) => {
   createWorkspaces(roots);
   for (const ws of workspaces) refreshOpenDocuments(ws);
   refreshCodeLenses();
+});
+
+connection.onDocumentFormatting((params) => {
+  const doc = documents.get(params.textDocument.uri);
+  const filePath = uriToPath(params.textDocument.uri);
+  if (!doc || !filePath || !isTemplateDocument(doc, filePath)) return [];
+  const ws = workspaceForPath(filePath) ?? ensureWorkspaceForPath(filePath);
+  const text = doc.getText();
+  const edit = formatTemplate(text, ws.syntaxSettingsFor(filePath), {
+    tabSize: params.options.tabSize,
+    insertSpaces: params.options.insertSpaces,
+    indentHtml: clientSettings.formatIndentHtml !== false
+  });
+  if (!edit) return [];
+  return [{ range: rangeAt(text, { start: edit.start, end: edit.end }), newText: edit.newText }];
+});
+
+connection.onDocumentRangeFormatting((params) => {
+  const doc = documents.get(params.textDocument.uri);
+  const filePath = uriToPath(params.textDocument.uri);
+  if (!doc || !filePath || !isTemplateDocument(doc, filePath)) return [];
+  const ws = workspaceForPath(filePath) ?? ensureWorkspaceForPath(filePath);
+  const text = doc.getText();
+  const endLine = params.range.end.character === 0 && params.range.end.line > params.range.start.line
+    ? params.range.end.line - 1
+    : params.range.end.line;
+  const edit = formatTemplate(text, ws.syntaxSettingsFor(filePath), {
+    tabSize: params.options.tabSize,
+    insertSpaces: params.options.insertSpaces,
+    indentHtml: clientSettings.formatIndentHtml !== false,
+    range: { startLine: params.range.start.line, endLine }
+  });
+  if (!edit) return [];
+  return [{ range: rangeAt(text, { start: edit.start, end: edit.end }), newText: edit.newText }];
 });
 
 connection.onCodeLens((params) => {

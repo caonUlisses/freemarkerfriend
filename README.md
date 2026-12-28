@@ -4,7 +4,7 @@
 
 [Install from the VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=caonUlisses.freemarker-friend) · `caonUlisses.freemarker-friend` · [GitHub repository](https://github.com/caonUlisses/freemarkerfriend)
 
-A VS Code extension with first-class support for FreeMarker templates in Spring Boot projects. It provides syntax highlighting, Emmet, autocomplete for directives, built-ins, macros and `Model` attributes, plus **Go to definition** and static integration with Spring controllers.
+A VS Code extension with first-class support for FreeMarker templates in Spring Boot projects. It provides syntax highlighting, Emmet, formatting, autocomplete for directives, built-ins, macros and `Model` attributes, plus **Go to definition** and static integration with Spring controllers.
 
 It also works in projects that use FreeMarker without Spring.
 
@@ -21,6 +21,7 @@ code --install-extension caonUlisses.freemarker-friend
 
 - **Syntax highlighting** for `<#...>` and `[#...]`, `${...}`, `#{...}` and `[=...]`, comments, strings, built-ins and macros, with embedded HTML/CSS/JS.
 - **Emmet** enabled automatically for FTL files (`ftl → html`).
+- **Formatting** for FreeMarker directives and nested HTML, with support for document and selection formatting.
 - **Contextual autocomplete** for directives, built-ins, variables, macro parameters, namespaces and Java object properties.
 - **Macro imports**: `<#import "file.ftl" as alias>` / `[#import ...]` with path, alias and namespace member suggestions, including chained imports.
 - **Go to definition** (F12 / Ctrl+Click) for macro and function calls, their named arguments, namespace aliases and `#import` paths.
@@ -72,6 +73,18 @@ To use `[=...]` across the Spring project:
 spring.freemarker.settings.tag_syntax=square_bracket
 spring.freemarker.settings.interpolation_syntax=square_bracket
 ```
+
+## Formatting
+
+Use **Format Document** (`Shift+Alt+F`), **Format Selection** or `editor.formatOnSave` in `.ftl`, `.ftlh` and `.ftlx` files.
+
+- Reindents FreeMarker blocks and macro calls, preserving the template's `<#...>` or `[#...]` syntax.
+- Aligns `#else`, `#elseif`, `#case`, `#default`, `#recover` and `#fallback` with their block.
+- Also indents HTML elements, including void/self-closing elements and optional end tags such as `<li>` and `<p>`.
+- Does not rewrite expressions, strings, attributes or text; preserves whitespace-sensitive regions (`<pre>`, `<textarea>`, `<script>`, `<style>`, comments and `<#noparse>`) and continuation lines of multiline tags.
+- Respects the editor's `tabSize` and `insertSpaces` options.
+
+Set `freeMarkerFriend.format.indentHtml` to `false` to indent only FreeMarker directives.
 
 ## Autocomplete
 
@@ -187,6 +200,7 @@ This does not change your `settings.json` and can be overridden. If another sett
 |---|---|---|
 | `freeMarkerFriend.spring.enabled` | `true` | Enables static Spring Boot integration |
 | `freeMarkerFriend.spring.controllerCodeLens` | `true` | Shows `Open view` / `Create view` CodeLens on controller return lines |
+| `freeMarkerFriend.format.indentHtml` | `true` | Indents HTML elements together with FreeMarker directives when formatting |
 | `freeMarkerFriend.additionalTemplateRoots` | `[]` | Extra directories for resolving absolute imports and indexing templates |
 | `freeMarkerFriend.spring.extraModelAttributes` | `[]` | Extra attributes by view glob |
 

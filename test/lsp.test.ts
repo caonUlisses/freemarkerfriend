@@ -188,6 +188,34 @@ public class User {
     expect(found).toBe(true);
   });
 
+  it('formats full documents and selected line ranges', async () => {
+    const file = write('src/main/resources/templates/page.ftl',
+      '<div>\n<#if x>\n<p>${x}</p>\n</#if>\n</div>\n');
+    await startServer();
+    const text = fs.readFileSync(file, 'utf8');
+    const uri = pathToFileURL(file).href;
+    await connection.sendNotification('textDocument/didOpen', {
+      textDocument: { uri, languageId: 'ftl', version: 1, text }
+    });
+
+    const edits: any = await connection.sendRequest('textDocument/formatting', {
+      textDocument: { uri },
+      options: { tabSize: 2, insertSpaces: true }
+    });
+    expect(edits).toHaveLength(1);
+    expect(edits[0].newText).toBe('<div>\n  <#if x>\n    <p>${x}</p>\n  </#if>\n</div>\n');
+
+    const rangeEdits: any = await connection.sendRequest('textDocument/rangeFormatting', {
+      textDocument: { uri },
+      range: { start: { line: 2, character: 0 }, end: { line: 2, character: 12 } },
+      options: { tabSize: 2, insertSpaces: true }
+    });
+    expect(rangeEdits).toHaveLength(1);
+    expect(rangeEdits[0].range.start).toEqual({ line: 2, character: 0 });
+    expect(rangeEdits[0].range.end).toEqual({ line: 3, character: 0 });
+    expect(rangeEdits[0].newText).toBe('    <p>${x}</p>\n');
+  });
+
   it('returns controller view code lenses on return lines', async () => {
     write('pom.xml', `<project><dependencies><dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-freemarker</artifactId></dependency></dependencies></project>`);
     const controller = write('src/main/java/com/example/web/UsersController.java', `package com.example.web;

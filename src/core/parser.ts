@@ -91,7 +91,7 @@ export interface TemplateAnalysis {
   pairs: Map<number, number>;
 }
 
-const NON_BLOCK_DIRECTIVES = new Set([
+export const NON_BLOCK_DIRECTIVES = new Set([
   'assign', 'global', 'local', 'import', 'include', 'return', 'break', 'continue',
   'nested', 'setting', 'outputformat', 'flush', 'stop', 'ftl', 't', 'lt', 'rt', 'nt',
   'visit', 'recurse', 'sep', 'items', 'elseif', 'else', 'case', 'default', 'recover',
