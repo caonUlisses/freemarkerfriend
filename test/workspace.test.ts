@@ -211,6 +211,39 @@ describe('WorkspaceIndex / Spring', () => {
     expect(ws.getModelAttributes(reportTemplate).map(a => a.name)).not.toContain('report');
   });
 
+  it('indexes CSS classes from stylesheet links and updates on CSS/template changes', () => {
+    write('pom.xml', POM);
+    const layout = write(
+      'src/main/resources/templates/layout.ftl',
+      '<#macro styles><link rel="stylesheet" href="/css/app.css"></#macro>'
+    );
+    const page = write(
+      'src/main/resources/templates/users/list.ftl',
+      '<#import "../layout.ftl" as layout>\n<@layout.styles/>\n<div class="btn "></div>\n'
+    );
+    const css = write(
+      'src/main/resources/static/css/app.css',
+      '/* .ignored {} */\n.btn {}\n.btn-primary:hover {}\n@media (min-width: 600px) {\n  .mobile-only {}\n}\n'
+    );
+    write('src/main/resources/static/css/unlinked.css', '.never-indexed {}\n');
+
+    const ws = new WorkspaceIndex(root, DEFAULT_CLIENT_SETTINGS);
+    expect(ws.getCssClassesForTemplate(page).map(c => c.name)).toEqual([
+      'btn', 'btn-primary', 'mobile-only'
+    ]);
+
+    fs.writeFileSync(css, '.fresh {}\n');
+    ws.handleFileEvent(css, 'changed');
+    expect(ws.getCssClassesForTemplate(page).map(c => c.name)).toEqual(['fresh']);
+
+    write('src/main/resources/static/css/extra.css', '.extra-class {}\n');
+    ws.updateTemplateText(
+      layout,
+      '<#macro styles><link rel="stylesheet" href="/css/app.css"><link rel="stylesheet" href="/css/extra.css"></#macro>'
+    );
+    expect(ws.getCssClassesForTemplate(page).map(c => c.name)).toEqual(['extra-class', 'fresh']);
+  });
+
   it('builds controller view CodeLens targets for existing and missing templates', () => {
     setupBase();
     const controllerSource = CONTROLLER.replace(

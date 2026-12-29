@@ -46,7 +46,8 @@ const COMPLETION_KIND: Record<CompletionKind, CompletionItemKind> = {
   file: CompletionItemKind.File,
   keyword: CompletionItemKind.Keyword,
   snippet: CompletionItemKind.Snippet,
-  constant: CompletionItemKind.Constant
+  constant: CompletionItemKind.Constant,
+  cssClass: CompletionItemKind.Value
 };
 
 function sanitizeSettings(raw: unknown): ClientSettings {
@@ -225,6 +226,7 @@ connection.onInitialized(() => {
   const registration = connection.client.register(DidChangeWatchedFilesNotification.type, {
     watchers: [
       { globPattern: '**/*.{ftl,ftlh,ftlx}' },
+      { globPattern: '**/*.css' },
       { globPattern: '**/*.java' },
       { globPattern: '**/application*.{properties,yml,yaml}' },
       { globPattern: '**/{pom.xml,build.gradle,build.gradle.kts,settings.gradle,settings.gradle.kts}' },
@@ -249,7 +251,8 @@ connection.onCompletion((params): CompletionList => {
     repository: ws.repository,
     javaTypes: ws.javaTypes,
     modelAttributesForTemplate: p => ws.getModelAttributes(p),
-    springGlobals: p => ws.getSpringGlobals(p)
+    springGlobals: p => ws.getSpringGlobals(p),
+    cssClassesForTemplate: p => ws.getCssClassesForTemplate(p)
   });
 
   return {

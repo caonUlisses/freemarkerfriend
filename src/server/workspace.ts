@@ -1,6 +1,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { ClientSettings } from '../protocol';
+import { CssClassInfo, extractCssClasses } from '../core/css';
+import { extractStylesheetHrefs } from '../core/html';
 import { TemplateRepository, isTemplateFile } from '../core/repository';
 import { TemplateAnalysis, parseTemplate } from '../core/parser';
 import { SyntaxSettings, DEFAULT_SYNTAX_SETTINGS } from '../core/syntax';
@@ -30,6 +32,20 @@ const IGNORED_DIRS = new Set([
 ]);
 
 const BUILD_FILES = new Set(['pom.xml', 'build.gradle', 'build.gradle.kts']);
+
+const STATIC_RESOURCE_DIRS = [
+  path.join('src', 'main', 'resources', 'static'),
+  path.join('src', 'main', 'resources', 'public'),
+  path.join('src', 'main', 'resources', 'resources'),
+  path.join('src', 'main', 'resources', 'META-INF', 'resources'),
+  path.join('src', 'main', 'resources'),
+  'static',
+  'public'
+];
+
+function hasStylesheetLink(text: string): boolean {
+  return /<link(?=[\s/>])/i.test(text);
+}
 
 export interface ProjectInfo {
   root: string;
@@ -242,6 +258,10 @@ export class WorkspaceIndex {
   repository: TemplateRepository;
   private bindingsByProject = new Map<string, Map<string, ModelAttribute[]>>();
   private lensCache = new Map<string, { text: string; lenses: ControllerViewLens[] }>();
+  private styleRevision = 0;
+  private templateStylesheets = new Map<string, { text: string; hrefs: string[] }>();
+  private cssClassCache = new Map<string, { mtimeMs: number; size: number; classes: CssClassInfo[] }>();
+  private scopeStylesCache = new Map<string, { revision: number; classes: CssClassInfo[] }>();
 
   constructor(
     public readonly root: string,
@@ -328,6 +348,10 @@ export class WorkspaceIndex {
     });
     this.bindingsByProject.clear();
     this.lensCache.clear();
+    this.styleRevision++;
+    this.templateStylesheets.clear();
+    this.cssClassCache.clear();
+    this.scopeStylesCache.clear();
     this.recomputeDerived();
   }
 
@@ -520,6 +544,107 @@ export class WorkspaceIndex {
     return this.bindingsByTemplate.get(path.resolve(templatePath)) ?? [];
   }
 
+  private bumpStyleRevision(): void {
+    this.styleRevision++;
+  }
+
+  private resolveStylesheetPath(href: string, templatePath: string, projectRoot: string): string | undefined {
+    let raw = href.trim();
+    if (!raw) return undefined;
+    if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(raw)) return undefined;
+    if (/\$\{|#\{|\[=|<\/?[#@]/.test(raw)) return undefined;
+    raw = raw.split(/[?#]/, 1)[0];
+    if (!raw) return undefined;
+    try {
+      raw = decodeURIComponent(raw);
+    } catch {
+      // Keep the raw href when it is not valid percent-encoding.
+    }
+
+    const candidates: string[] = [];
+    if (raw.startsWith('/')) {
+      const rel = raw.replace(/^\/+/, '');
+      for (const dir of STATIC_RESOURCE_DIRS) {
+        candidates.push(path.resolve(projectRoot, dir, rel));
+      }
+    } else {
+      const rel = raw.replace(/^\.\//, '');
+      candidates.push(path.resolve(path.dirname(templatePath), rel));
+      for (const dir of STATIC_RESOURCE_DIRS) {
+        candidates.push(path.resolve(projectRoot, dir, rel));
+      }
+    }
+
+    const seen = new Set<string>();
+    for (const candidate of candidates) {
+      const normalized = path.resolve(candidate);
+      if (seen.has(normalized)) continue;
+      seen.add(normalized);
+      if (!isInside(this.root, normalized) && !isInside(projectRoot, normalized)) continue;
+      if (safeStat(normalized)?.isFile()) return normalized;
+    }
+    return undefined;
+  }
+
+  private loadCssClasses(filePath: string): CssClassInfo[] {
+    const stat = safeStat(filePath);
+    if (!stat?.isFile()) {
+      this.cssClassCache.delete(filePath);
+      return [];
+    }
+    const cached = this.cssClassCache.get(filePath);
+    if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+      return cached.classes;
+    }
+    const text = safeRead(filePath);
+    if (text === undefined) return [];
+    const classes = extractCssClasses(text, filePath);
+    this.cssClassCache.set(filePath, { mtimeMs: stat.mtimeMs, size: stat.size, classes });
+    return classes;
+  }
+
+  /** CSS classes from local stylesheets linked in the current project's templates. */
+  getCssClassesForTemplate(templatePath: string): CssClassInfo[] {
+    const project = this.projectForPath(templatePath);
+    const scopeRoot = project?.root ?? this.root;
+    const cached = this.scopeStylesCache.get(scopeRoot);
+    if (cached && cached.revision === this.styleRevision) return cached.classes;
+
+    const cssPaths = new Set<string>();
+    for (const [file, text] of this.templates) {
+      if (project) {
+        if (this.projectForPath(file)?.root !== project.root) continue;
+      } else if (!isInside(this.root, file)) {
+        continue;
+      }
+      let entry = this.templateStylesheets.get(file);
+      if (!entry || entry.text !== text) {
+        if (!hasStylesheetLink(text)) {
+          if (entry) this.templateStylesheets.delete(file);
+          continue;
+        }
+        entry = { text, hrefs: extractStylesheetHrefs(text) };
+        this.templateStylesheets.set(file, entry);
+      }
+      if (!entry.hrefs.length) continue;
+      const fileProjectRoot = this.projectForPath(file)?.root ?? this.root;
+      for (const href of entry.hrefs) {
+        const resolved = this.resolveStylesheetPath(href, file, fileProjectRoot);
+        if (resolved) cssPaths.add(resolved);
+      }
+    }
+
+    const byName = new Map<string, CssClassInfo>();
+    for (const cssPath of [...cssPaths].sort()) {
+      for (const cls of this.loadCssClasses(cssPath)) {
+        if (!byName.has(cls.name)) byName.set(cls.name, cls);
+      }
+    }
+    const classes = [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
+    this.scopeStylesCache.set(scopeRoot, { revision: this.styleRevision, classes });
+    return classes;
+  }
+
   /** CodeLens targets for views returned by controllers in a Java document. */
   getControllerViewLenses(filePath: string, text: string): ControllerViewLens[] {
     if (!this.settings.springEnabled || this.settings.controllerCodeLens === false) return [];
@@ -586,16 +711,26 @@ export class WorkspaceIndex {
   /** Updates the content of a template open in the editor (even if unsaved). */
   updateTemplateText(filePath: string, text: string): void {
     const abs = normalizePathKey(filePath);
-    if (this.templates.get(abs) === text) return;
+    const previous = this.templates.get(abs);
+    if (previous === text) return;
+    const stylesChanged = hasStylesheetLink(previous ?? '') || hasStylesheetLink(text);
     this.repository.setText(abs, text);
+    if (stylesChanged) this.bumpStyleRevision();
   }
 
   /** Watcher event for a workspace file. */
   handleFileEvent(filePath: string, type: 'created' | 'changed' | 'deleted'): void {
     const abs = normalizePathKey(filePath);
+    if (abs.toLowerCase().endsWith('.css')) {
+      this.cssClassCache.delete(abs);
+      this.bumpStyleRevision();
+      return;
+    }
     if (isTemplateFile(abs)) {
       if (type === 'deleted') {
         this.repository.deleteText(abs);
+        this.templateStylesheets.delete(abs);
+        this.bumpStyleRevision();
         this.refreshTemplateRoots();
         this.lensCache.clear();
         this.recomputeBindings();
@@ -603,8 +738,11 @@ export class WorkspaceIndex {
       }
       const text = safeRead(abs);
       if (text === undefined) return;
-      const existed = this.templates.has(abs);
+      const previous = this.templates.get(abs);
+      const existed = previous !== undefined;
+      const stylesChanged = hasStylesheetLink(previous ?? '') || hasStylesheetLink(text);
       this.repository.setText(abs, text);
+      if (stylesChanged) this.bumpStyleRevision();
       if (!existed) {
         this.refreshTemplateRoots();
         this.lensCache.clear();

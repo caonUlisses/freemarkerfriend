@@ -23,6 +23,7 @@ code --install-extension caonUlisses.freemarker-friend
 - **Emmet** enabled automatically for FTL files (`ftl → html`).
 - **Formatting** for FreeMarker directives and nested HTML, with support for document and selection formatting.
 - **Extract macro** refactoring for selected blocks, with automatic parameters for loop and local variables.
+- **CSS class completion** in HTML `class` attributes from local stylesheets linked with `<link rel="stylesheet">`, including links declared inside layout macros.
 - **Contextual autocomplete** for directives, built-ins, variables, macro parameters, namespaces and Java object properties.
 - **Macro imports**: `<#import "file.ftl" as alias>` / `[#import ...]` with path, alias and namespace member suggestions, including chained imports.
 - **Go to definition** (F12 / Ctrl+Click) for macro and function calls, their named arguments, namespace aliases and `#import` paths.
@@ -110,8 +111,21 @@ The action is not offered when the selection is empty, cuts through a FreeMarker
 | `alias.` in an expression | functions and values exported by the imported namespace |
 | `object.` | inferred Java properties: getters, fields and record components |
 | `<#import "` / `[#import "` | workspace template paths and `/spring.ftl` |
+| `class="..."` / `class='...'` | CSS classes from local stylesheets linked in project templates |
 
 Loop variables also propagate types: if `users` is `List<User>`, `<#list users as user>` enables completion for `${user.` and `${user.address.` from the `User` class.
+
+### CSS class completion
+
+Inside HTML `class` attributes, the extension suggests classes from stylesheets referenced by `<link rel="stylesheet" href="...">` in the project's templates, including a layout macro such as:
+
+```ftl
+<#macro styles>
+  <link rel="stylesheet" href="/css/app.css">
+</#macro>
+```
+
+Root-relative paths such as `/css/app.css` are resolved against Spring Boot static directories (`src/main/resources/static`, `public`, `resources`, `META-INF/resources`). Only linked stylesheets are indexed; external or dynamic URLs are ignored. Changes to CSS files or template links are reflected automatically.
 
 ### Imports and macros
 

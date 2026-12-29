@@ -1,4 +1,6 @@
 import { TemplateRepository, Namespace, NamespaceMember } from './repository';
+import { CssClassInfo } from './css';
+import { htmlClassContextAt } from './html';
 import {
   BUILTINS,
   DIRECTIVE_CATALOG,
@@ -26,7 +28,8 @@ export type CompletionKind =
   | 'file'
   | 'keyword'
   | 'snippet'
-  | 'constant';
+  | 'constant'
+  | 'cssClass';
 
 export interface CompletionCandidate {
   label: string;
@@ -54,6 +57,8 @@ export interface CompletionOptions {
   modelAttributesForTemplate?: (templatePath: string) => ModelAttribute[];
   /** Global variables exposed by Spring (Request, Session, etc.). */
   springGlobals?: SpringGlobalVariable[] | ((templatePath: string) => SpringGlobalVariable[]);
+  /** CSS classes available from linked stylesheets. */
+  cssClassesForTemplate?: (templatePath: string) => CssClassInfo[];
 }
 
 class CompletionBuilder {
@@ -86,12 +91,40 @@ export function getCompletions(
   const { repository } = options;
   const analysis = repository.getAnalysisFor(filePath, text);
   const found = constructAt(analysis, offset);
-  if (!found) return [];
+  if (!found) return completeCssClass(text, offset, filePath, analysis, options);
   if (found.tag) return completeTag(analysis, found.tag, text, offset, filePath, options);
   if (found.interpolation) {
     return completeExpression(analysis, text, found.interpolation.exprStart, offset, filePath, options);
   }
   return [];
+}
+
+function completeCssClass(
+  text: string,
+  offset: number,
+  filePath: string,
+  analysis: TemplateAnalysis,
+  options: CompletionOptions
+): CompletionCandidate[] {
+  if (!options.cssClassesForTemplate) return [];
+  const context = htmlClassContextAt(text, offset, analysis);
+  if (!context) return [];
+  const builder = new CompletionBuilder();
+  for (const cls of options.cssClassesForTemplate(filePath)) {
+    const fileName = cls.filePath.split(/[\\/]/).pop() ?? cls.filePath;
+    builder.add({
+      label: cls.name,
+      kind: 'cssClass',
+      insertText: cls.name,
+      insertTextFormat: 'plain',
+      detail: `CSS class · ${fileName}`,
+      documentation: `CSS class \`${cls.name}\` from \`${cls.filePath}:${cls.line}\`.`,
+      sortText: `1_${cls.name}`,
+      replaceStart: context.replaceStart,
+      replaceEnd: context.replaceEnd
+    });
+  }
+  return builder.items;
 }
 
 function completeTag(

@@ -298,6 +298,28 @@ export async function run(): Promise<void> {
     fs.rmSync(extractPath, { force: true });
   }
 
+  // CSS class completion from stylesheet links (including the layout styles macro).
+  const cssCheckPath = path.join(root, 'src/main/resources/templates/css-check.ftl');
+  try {
+    const content = [
+      '<#import "layout.ftl" as layout>',
+      '<@layout.styles/>',
+      '<div class="btn btn-"></div>',
+      ''
+    ].join('\n');
+    fs.writeFileSync(cssCheckPath, content, 'utf8');
+    const cssDoc = await vscode.workspace.openTextDocument(cssCheckPath);
+    await vscode.window.showTextDocument(cssDoc);
+    const cssLabels = await completionLabels(cssDoc.uri, content, 'class="btn btn-');
+    assert.ok(
+      cssLabels.includes('btn-primary') && cssLabels.includes('btn-danger'),
+      `CSS completion should contain btn-primary and btn-danger; received: ${cssLabels.slice(0, 10)}`
+    );
+    console.log('FRIEND: css class completion ok', cssLabels.slice(0, 6).join(','));
+  } finally {
+    fs.rmSync(cssCheckPath, { force: true });
+  }
+
   // Emmet: the configuration default must map ftl to html.
   const emmet = vscode.workspace.getConfiguration('emmet').get<Record<string, string>>('includeLanguages') ?? {};
   assert.strictEqual(emmet.ftl, 'html', `emmet.includeLanguages.ftl should be html; received: ${JSON.stringify(emmet)}`);
