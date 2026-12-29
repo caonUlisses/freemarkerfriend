@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractCssClasses } from '../src/core/css';
+import { extractCssClasses, extractCssImports } from '../src/core/css';
 import { extractStylesheetHrefs, htmlClassContextAt } from '../src/core/html';
 import { TemplateRepository } from '../src/core/repository';
 import { getCompletions } from '../src/core/completion';
@@ -24,6 +24,23 @@ describe('CSS class extraction', () => {
     ]);
     expect(classes[0].filePath).toBe('/static/css/app.css');
     expect(classes.find(c => c.name === 'mobile-only')!.line).toBe(7);
+  });
+
+  it('extracts @import targets from strings and url() while ignoring comments, strings and nested blocks', () => {
+    const css = [
+      '@charset "utf-8";',
+      '@import "base/reset.css";',
+      "@import url('./theme.css') screen and (min-width: 600px);",
+      '@import url(components/buttons.css);',
+      '/* @import "ignored-comment.css"; */',
+      '.content::before { content: "@import \'ignored-string.css\'"; }',
+      '@media (min-width: 600px) { @import "ignored-nested.css"; }'
+    ].join('\n');
+    expect(extractCssImports(css)).toEqual([
+      'base/reset.css',
+      './theme.css',
+      'components/buttons.css'
+    ]);
   });
 
   it('extracts stylesheet links ignoring comments and non-stylesheet links', () => {

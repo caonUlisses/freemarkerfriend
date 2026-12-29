@@ -45,6 +45,133 @@ function maskCommentsAndStrings(css: string): string {
   return chars.join('');
 }
 
+function skipCssString(css: string, start: number): number {
+  const quote = css[start];
+  let i = start + 1;
+  while (i < css.length) {
+    if (css[i] === '\\' && i + 1 < css.length) {
+      i += 2;
+      continue;
+    }
+    if (css[i] === quote) return i + 1;
+    i++;
+  }
+  return i;
+}
+
+function skipCssComment(css: string, start: number): number {
+  const end = css.indexOf('*/', start + 2);
+  return end === -1 ? css.length : end + 2;
+}
+
+/** Extracts targets from top-level CSS `@import` rules, ignoring comments and strings. */
+export function extractCssImports(cssText: string): string[] {
+  const imports: string[] = [];
+  const len = cssText.length;
+  let i = 0;
+  let braceDepth = 0;
+
+  while (i < len) {
+    if (cssText[i] === '/' && cssText[i + 1] === '*') {
+      i = skipCssComment(cssText, i);
+      continue;
+    }
+    if (cssText[i] === '"' || cssText[i] === "'") {
+      i = skipCssString(cssText, i);
+      continue;
+    }
+    if (cssText[i] === '{') {
+      braceDepth++;
+      i++;
+      continue;
+    }
+    if (cssText[i] === '}') {
+      braceDepth = Math.max(0, braceDepth - 1);
+      i++;
+      continue;
+    }
+    if (braceDepth !== 0 || cssText[i] !== '@' ||
+        !/^@import\b/i.test(cssText.slice(i, i + 8))) {
+      i++;
+      continue;
+    }
+
+    const afterKeyword = i + 7;
+    if (afterKeyword < len && /[\w-]/.test(cssText[afterKeyword])) {
+      i++;
+      continue;
+    }
+    let j = afterKeyword;
+    while (j < len && /\s/.test(cssText[j])) j++;
+    let value: string | undefined;
+
+    if (cssText[j] === '"' || cssText[j] === "'") {
+      const quote = cssText[j];
+      const valueStart = j + 1;
+      j = skipCssString(cssText, j);
+      const end = cssText[j - 1] === quote ? j - 1 : j;
+      value = cssText.slice(valueStart, end);
+    } else if (/^url/i.test(cssText.slice(j, j + 3))) {
+      let k = j + 3;
+      while (k < len && /\s/.test(cssText[k])) k++;
+      if (cssText[k] === '(') {
+        k++;
+        while (k < len && /\s/.test(cssText[k])) k++;
+        if (cssText[k] === '"' || cssText[k] === "'") {
+          const quote = cssText[k];
+          const valueStart = k + 1;
+          k = skipCssString(cssText, k);
+          const end = cssText[k - 1] === quote ? k - 1 : k;
+          value = cssText.slice(valueStart, end);
+        } else {
+          const valueStart = k;
+          while (k < len && cssText[k] !== ')') {
+            if (cssText[k] === '\\' && k + 1 < len) {
+              k += 2;
+              continue;
+            }
+            k++;
+          }
+          value = cssText.slice(valueStart, k).trim();
+        }
+        while (k < len && cssText[k] !== ')') {
+          if (cssText[k] === '"' || cssText[k] === "'") {
+            k = skipCssString(cssText, k);
+            continue;
+          }
+          k++;
+        }
+        if (k < len) k++;
+      }
+      j = k;
+    }
+
+    while (j < len) {
+      if (cssText[j] === '/' && cssText[j + 1] === '*') {
+        j = skipCssComment(cssText, j);
+        continue;
+      }
+      if (cssText[j] === '"' || cssText[j] === "'") {
+        j = skipCssString(cssText, j);
+        continue;
+      }
+      if (cssText[j] === ';') {
+        j++;
+        break;
+      }
+      if (cssText[j] === '}') break;
+      j++;
+    }
+
+    if (value !== undefined) {
+      const cleaned = value.replace(/\\(.)/g, '$1').trim();
+      if (cleaned) imports.push(cleaned);
+    }
+    i = Math.max(j, i + 1);
+  }
+  return imports;
+}
+
 /** Extracts class names from CSS selector lists, ignoring declarations and values. */
 export function extractCssClasses(cssText: string, filePath: string): CssClassInfo[] {
   if (!cssText) return [];

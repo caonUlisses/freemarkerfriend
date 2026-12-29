@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1
+
+- CSS class completion now follows local `@import` chains recursively from linked stylesheets, including relative and root-relative imports, with cycle protection and incremental updates when imported CSS files change.
+
 ## 0.6.0
 
 - CSS class completion inside HTML `class` attributes, using local stylesheets referenced by `<link rel="stylesheet">` tags in project templates (including layout macros), with incremental updates on CSS/template changes.

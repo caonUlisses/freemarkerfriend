@@ -244,6 +244,57 @@ describe('WorkspaceIndex / Spring', () => {
     expect(ws.getCssClassesForTemplate(page).map(c => c.name)).toEqual(['extra-class', 'fresh']);
   });
 
+  it('follows nested CSS @import chains and updates when imported files change', () => {
+    write('pom.xml', POM);
+    write(
+      'src/main/resources/templates/layout.ftl',
+      '<#macro styles><link rel="stylesheet" href="/css/app.css"></#macro>'
+    );
+    const page = write(
+      'src/main/resources/templates/users/list.ftl',
+      '<#import "../layout.ftl" as layout>\n<@layout.styles/>\n<div class="btn "></div>\n'
+    );
+    write(
+      'src/main/resources/static/css/app.css',
+      [
+        '@import "theme.css";',
+        '@import url("./components/buttons.css") screen;',
+        '@import "/css/root.css";',
+        '@import "https://cdn.example.com/external.css";',
+        '.app-only {}'
+      ].join('\n')
+    );
+    write(
+      'src/main/resources/static/css/theme.css',
+      '@import "./nested/type.css";\n.theme {}'
+    );
+    write(
+      'src/main/resources/static/css/nested/type.css',
+      '@import "../theme.css";\n.typography {}'
+    );
+    const buttons = write('src/main/resources/static/css/components/buttons.css', '.btn-outline {}');
+    write('src/main/resources/static/css/root.css', '.root-class {}');
+
+    const ws = new WorkspaceIndex(root, DEFAULT_CLIENT_SETTINGS);
+    expect(ws.getCssClassesForTemplate(page).map(c => c.name)).toEqual([
+      'app-only', 'btn-outline', 'root-class', 'theme', 'typography'
+    ]);
+
+    fs.writeFileSync(buttons, '.btn-ghost {}\n');
+    ws.handleFileEvent(buttons, 'changed');
+    const afterEdit = ws.getCssClassesForTemplate(page).map(c => c.name);
+    expect(afterEdit).toContain('btn-ghost');
+    expect(afterEdit).not.toContain('btn-outline');
+
+    fs.rmSync(buttons);
+    ws.handleFileEvent(buttons, 'deleted');
+    expect(ws.getCssClassesForTemplate(page).map(c => c.name)).not.toContain('btn-ghost');
+
+    write('src/main/resources/static/css/components/buttons.css', '.btn-new {}\n');
+    ws.handleFileEvent(buttons, 'created');
+    expect(ws.getCssClassesForTemplate(page).map(c => c.name)).toContain('btn-new');
+  });
+
   it('builds controller view CodeLens targets for existing and missing templates', () => {
     setupBase();
     const controllerSource = CONTROLLER.replace(

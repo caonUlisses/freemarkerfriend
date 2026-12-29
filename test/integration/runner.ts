@@ -312,8 +312,8 @@ export async function run(): Promise<void> {
     await vscode.window.showTextDocument(cssDoc);
     const cssLabels = await completionLabels(cssDoc.uri, content, 'class="btn btn-');
     assert.ok(
-      cssLabels.includes('btn-primary') && cssLabels.includes('btn-danger'),
-      `CSS completion should contain btn-primary and btn-danger; received: ${cssLabels.slice(0, 10)}`
+      cssLabels.includes('btn-primary') && cssLabels.includes('btn-danger') && cssLabels.includes('btn-outline'),
+      `CSS completion should contain btn-primary, btn-danger and imported btn-outline; received: ${cssLabels.slice(0, 10)}`
     );
     console.log('FRIEND: css class completion ok', cssLabels.slice(0, 6).join(','));
   } finally {

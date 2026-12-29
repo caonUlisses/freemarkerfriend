@@ -125,7 +125,7 @@ Inside HTML `class` attributes, the extension suggests classes from stylesheets 
 </#macro>
 ```
 
-Root-relative paths such as `/css/app.css` are resolved against Spring Boot static directories (`src/main/resources/static`, `public`, `resources`, `META-INF/resources`). Only linked stylesheets are indexed; external or dynamic URLs are ignored. Changes to CSS files or template links are reflected automatically.
+Root-relative paths such as `/css/app.css` are resolved against Spring Boot static directories (`src/main/resources/static`, `public`, `resources`, `META-INF/resources`). Local `@import` rules inside linked stylesheets are followed recursively (relative and root-relative paths, with cycle protection), and external or dynamic URLs are ignored. Changes to CSS files or template links are reflected automatically.
 
 ### Imports and macros
 

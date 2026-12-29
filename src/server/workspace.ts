@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { ClientSettings } from '../protocol';
-import { CssClassInfo, extractCssClasses } from '../core/css';
+import { CssClassInfo, extractCssClasses, extractCssImports } from '../core/css';
 import { extractStylesheetHrefs } from '../core/html';
 import { TemplateRepository, isTemplateFile } from '../core/repository';
 import { TemplateAnalysis, parseTemplate } from '../core/parser';
@@ -260,7 +260,12 @@ export class WorkspaceIndex {
   private lensCache = new Map<string, { text: string; lenses: ControllerViewLens[] }>();
   private styleRevision = 0;
   private templateStylesheets = new Map<string, { text: string; hrefs: string[] }>();
-  private cssClassCache = new Map<string, { mtimeMs: number; size: number; classes: CssClassInfo[] }>();
+  private cssFileCache = new Map<string, {
+    mtimeMs: number;
+    size: number;
+    classes: CssClassInfo[];
+    imports: string[];
+  }>();
   private scopeStylesCache = new Map<string, { revision: number; classes: CssClassInfo[] }>();
 
   constructor(
@@ -350,7 +355,7 @@ export class WorkspaceIndex {
     this.lensCache.clear();
     this.styleRevision++;
     this.templateStylesheets.clear();
-    this.cssClassCache.clear();
+    this.cssFileCache.clear();
     this.scopeStylesCache.clear();
     this.recomputeDerived();
   }
@@ -586,21 +591,45 @@ export class WorkspaceIndex {
     return undefined;
   }
 
-  private loadCssClasses(filePath: string): CssClassInfo[] {
+  private loadCssFile(filePath: string): { classes: CssClassInfo[]; imports: string[] } {
     const stat = safeStat(filePath);
     if (!stat?.isFile()) {
-      this.cssClassCache.delete(filePath);
-      return [];
+      this.cssFileCache.delete(filePath);
+      return { classes: [], imports: [] };
     }
-    const cached = this.cssClassCache.get(filePath);
+    const cached = this.cssFileCache.get(filePath);
     if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
-      return cached.classes;
+      return cached;
     }
     const text = safeRead(filePath);
-    if (text === undefined) return [];
-    const classes = extractCssClasses(text, filePath);
-    this.cssClassCache.set(filePath, { mtimeMs: stat.mtimeMs, size: stat.size, classes });
-    return classes;
+    if (text === undefined) return { classes: [], imports: [] };
+    const entry = {
+      mtimeMs: stat.mtimeMs,
+      size: stat.size,
+      classes: extractCssClasses(text, filePath),
+      imports: extractCssImports(text)
+    };
+    this.cssFileCache.set(filePath, entry);
+    return entry;
+  }
+
+  private collectCssClasses(
+    cssPath: string,
+    projectRoot: string,
+    visited: Set<string>,
+    classes: Map<string, CssClassInfo>
+  ): void {
+    const normalized = path.resolve(cssPath);
+    if (visited.has(normalized)) return;
+    visited.add(normalized);
+    const info = this.loadCssFile(normalized);
+    for (const cls of info.classes) {
+      if (!classes.has(cls.name)) classes.set(cls.name, cls);
+    }
+    for (const importPath of info.imports) {
+      const resolved = this.resolveStylesheetPath(importPath, normalized, projectRoot);
+      if (resolved) this.collectCssClasses(resolved, projectRoot, visited, classes);
+    }
   }
 
   /** CSS classes from local stylesheets linked in the current project's templates. */
@@ -635,10 +664,9 @@ export class WorkspaceIndex {
     }
 
     const byName = new Map<string, CssClassInfo>();
+    const visited = new Set<string>();
     for (const cssPath of [...cssPaths].sort()) {
-      for (const cls of this.loadCssClasses(cssPath)) {
-        if (!byName.has(cls.name)) byName.set(cls.name, cls);
-      }
+      this.collectCssClasses(cssPath, scopeRoot, visited, byName);
     }
     const classes = [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
     this.scopeStylesCache.set(scopeRoot, { revision: this.styleRevision, classes });
@@ -722,7 +750,7 @@ export class WorkspaceIndex {
   handleFileEvent(filePath: string, type: 'created' | 'changed' | 'deleted'): void {
     const abs = normalizePathKey(filePath);
     if (abs.toLowerCase().endsWith('.css')) {
-      this.cssClassCache.delete(abs);
+      this.cssFileCache.delete(abs);
       this.bumpStyleRevision();
       return;
     }
