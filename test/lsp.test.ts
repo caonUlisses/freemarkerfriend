@@ -264,6 +264,40 @@ public class User {
     expect(invalid.ok).toBe(false);
   });
 
+  it('returns import code lenses in template files', async () => {
+    write('pom.xml', `<project><dependencies><dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-freemarker</artifactId></dependency></dependencies></project>`);
+    write('src/main/resources/templates/fragments/ui.ftl', '<#macro badge/>');
+    const page = write('src/main/resources/templates/page.ftl', [
+      '<#import "fragments/ui.ftl" as ui>',
+      '<#import "fragments/missing.ftl" as missing>',
+      '<@ui.badge/>'
+    ].join('\n'));
+    await startServer();
+    const text = fs.readFileSync(page, 'utf8');
+    const uri = pathToFileURL(page).href;
+    await connection.sendNotification('textDocument/didOpen', {
+      textDocument: { uri, languageId: 'ftl', version: 1, text }
+    });
+    const lenses: any = await connection.sendRequest('textDocument/codeLens', {
+      textDocument: { uri }
+    });
+    expect(lenses).toHaveLength(2);
+    const existing = lenses.find((lens: any) => lens.command.title.includes('fragments/ui.ftl'));
+    expect(existing.command.title).toBe('Open template: fragments/ui.ftl');
+    expect(existing.command.command).toBe('freeMarkerFriend.openTemplate');
+    expect(existing.command.arguments).toEqual([
+      path.join(root, 'src/main/resources/templates/fragments/ui.ftl')
+    ]);
+    expect(text.split('\n')[existing.range.start.line]).toBe('<#import "fragments/ui.ftl" as ui>');
+
+    const missing = lenses.find((lens: any) => lens.command.title.includes('fragments/missing.ftl'));
+    expect(missing.command.title).toBe('Create template: fragments/missing.ftl');
+    expect(missing.command.command).toBe('freeMarkerFriend.createView');
+    expect(missing.command.arguments).toEqual([
+      path.join(root, 'src/main/resources/templates/fragments/missing.ftl')
+    ]);
+  });
+
   it('returns controller view code lenses on return lines', async () => {
     write('pom.xml', `<project><dependencies><dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-freemarker</artifactId></dependency></dependencies></project>`);
     const controller = write('src/main/java/com/example/web/UsersController.java', `package com.example.web;

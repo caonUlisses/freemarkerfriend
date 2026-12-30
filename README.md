@@ -27,6 +27,7 @@ code --install-extension caonUlisses.freemarker-friend
 - **Contextual autocomplete** for directives, built-ins, variables, macro parameters, namespaces and Java object properties.
 - **Macro imports**: `<#import "file.ftl" as alias>` / `[#import ...]` with path, alias and namespace member suggestions, including chained imports.
 - **Go to definition** (F12 / Ctrl+Click) for macro and function calls, their named arguments, namespace aliases and `#import` paths.
+- **Import CodeLens**: on `<#import>` lines, open the imported template or create it when missing.
 - **Controller view CodeLens**: on controller return lines, open the corresponding template or create it when missing.
 - **Spring Boot**: discovers controllers, maps views to templates and suggests the right `Model`, `ModelMap` and `ModelAndView` attributes for each view.
 - **Full square-bracket syntax**: the same completions and namespace navigation as angle-bracket tag syntax.
@@ -156,6 +157,23 @@ With F12 or Ctrl+Click in a template:
 Resolution uses the alias in effect at the call position, follows chained namespaces, supports opening, closing and self-closing tags, and takes into account unsaved edits in both the current file and target templates open in the editor. For duplicate macros, the last definition wins, matching FreeMarker.
 
 Macros and functions from the embedded `/spring.ftl` have no physical file to open; the `spring` alias still navigates to the import line. Unresolved imports return no destination.
+
+## Import CodeLens
+
+Each `<#import ...>` directive in a template shows a CodeLens above the import line:
+
+```ftl
+Open template: fragments/ui.ftl
+<#import "../fragments/ui.ftl" as ui>
+
+Create template: fragments/missing.ftl
+<#import "../fragments/missing.ftl" as missing>
+```
+
+- **Open template** opens an existing imported template.
+- **Create template** creates missing directories and the template file inside the project template root, then opens it.
+- Relative imports are resolved from the current template; root-relative imports use the configured Freemarker template roots.
+- `/spring.ftl` has no physical file and does not show a lens; dynamic or incomplete imports are ignored.
 
 ## Spring Boot integration
 

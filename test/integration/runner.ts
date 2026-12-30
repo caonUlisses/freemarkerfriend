@@ -298,6 +298,49 @@ export async function run(): Promise<void> {
     fs.rmSync(extractPath, { force: true });
   }
 
+  // Import CodeLens: open an existing template and create a missing one.
+  const importCheckPath = path.join(root, 'src/main/resources/templates/import-check.ftl');
+  const missingImportPath = path.join(root, 'src/main/resources/templates/fragments/missing-import-check.ftl');
+  try {
+    const importContent = [
+      '<#import "fragments/ui.ftl" as ui>',
+      '<#import "fragments/missing-import-check.ftl" as missing>',
+      '<@ui.badge text="x" kind="muted"/>',
+      ''
+    ].join('\n');
+    fs.writeFileSync(importCheckPath, importContent, 'utf8');
+    const importDoc = await vscode.workspace.openTextDocument(importCheckPath);
+    await vscode.window.showTextDocument(importDoc);
+    const openImportLens = (await codeLensesFor(importDoc.uri, 'Open template: fragments/ui.ftl'))
+      .find(lens => lens.command?.command === 'freeMarkerFriend.openTemplate');
+    assert.ok(openImportLens?.command, 'open-template CodeLens not found for fragments/ui.ftl');
+    const openImportLine = importDoc.getText().split('\n')[openImportLens!.range.start.line];
+    assert.ok(openImportLine.includes('<#import "fragments/ui.ftl"'), `import lens should be on import line; line: ${openImportLine}`);
+    await vscode.commands.executeCommand(
+      openImportLens!.command.command,
+      ...(openImportLens!.command.arguments ?? [])
+    );
+    await sleep(300);
+    assert.strictEqual(vscode.window.activeTextEditor?.document.uri.fsPath, uiPath, 'open import should activate the imported template');
+    console.log('FRIEND: import open-template code lens ok');
+
+    await vscode.window.showTextDocument(importDoc);
+    const createImportLens = (await codeLensesFor(importDoc.uri, 'Create template: fragments/missing-import-check.ftl'))
+      .find(lens => lens.command?.command === 'freeMarkerFriend.createView');
+    assert.ok(createImportLens?.command, 'create-template CodeLens not found for fragments/missing-import-check.ftl');
+    await vscode.commands.executeCommand(
+      createImportLens!.command.command,
+      ...(createImportLens!.command.arguments ?? [])
+    );
+    await sleep(500);
+    assert.ok(fs.existsSync(missingImportPath), 'create import should create the template file');
+    assert.strictEqual(vscode.window.activeTextEditor?.document.uri.fsPath, missingImportPath, 'create import should open the new template');
+    console.log('FRIEND: import create-template code lens ok');
+  } finally {
+    fs.rmSync(importCheckPath, { force: true });
+    fs.rmSync(missingImportPath, { force: true });
+  }
+
   // CSS class completion from stylesheet links (including the layout styles macro).
   const cssCheckPath = path.join(root, 'src/main/resources/templates/css-check.ftl');
   try {

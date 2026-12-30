@@ -62,6 +62,15 @@ export interface ControllerViewLens {
   end: number;
 }
 
+export interface ImportLens {
+  importPath: string;
+  displayPath: string;
+  targetPath: string;
+  exists: boolean;
+  start: number;
+  end: number;
+}
+
 interface ScanResult {
   templatePaths: string[];
   javaPaths: string[];
@@ -258,6 +267,7 @@ export class WorkspaceIndex {
   repository: TemplateRepository;
   private bindingsByProject = new Map<string, Map<string, ModelAttribute[]>>();
   private lensCache = new Map<string, { text: string; lenses: ControllerViewLens[] }>();
+  private importLensCache = new Map<string, { text: string; lenses: ImportLens[] }>();
   private styleRevision = 0;
   private templateStylesheets = new Map<string, { text: string; hrefs: string[] }>();
   private cssFileCache = new Map<string, {
@@ -353,6 +363,7 @@ export class WorkspaceIndex {
     });
     this.bindingsByProject.clear();
     this.lensCache.clear();
+    this.importLensCache.clear();
     this.styleRevision++;
     this.templateStylesheets.clear();
     this.cssFileCache.clear();
@@ -363,11 +374,13 @@ export class WorkspaceIndex {
   private refreshTemplateRoots(): void {
     this.templateRoots = this.computeTemplateRoots();
     this.repository.setTemplateRoots(this.templateRoots);
+    this.importLensCache.clear();
   }
 
   updateSettings(settings: ClientSettings): void {
     this.settings = settings;
     this.lensCache.clear();
+    this.importLensCache.clear();
   }
 
   private computeTemplateRoots(): string[] {
@@ -671,6 +684,87 @@ export class WorkspaceIndex {
     const classes = [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
     this.scopeStylesCache.set(scopeRoot, { revision: this.styleRevision, classes });
     return classes;
+  }
+
+  private resolveImportLensTarget(
+    filePath: string,
+    importPath: string
+  ): { targetPath: string; exists: boolean; displayPath: string } | undefined {
+    let raw = importPath.trim();
+    if (!raw) return undefined;
+    if (/\$\{|#\{|\[=|<\/?[#@]/.test(raw)) return undefined;
+    raw = raw.replace(/\\/g, '/');
+
+    const project = this.projectForPath(filePath);
+    const configuredRoots = project?.templateRoots?.length ? project.templateRoots : this.templateRoots;
+    const roots = (configuredRoots.length ? configuredRoots : [this.root]).map(root => path.resolve(root));
+    const existsAt = (candidate: string): boolean =>
+      this.templates.has(candidate) || safeStat(candidate)?.isFile() === true;
+    const isAllowed = (candidate: string): boolean =>
+      roots.some(root => isInside(root, candidate));
+
+    if (raw.startsWith('/')) {
+      const relative = raw.replace(/^\/+/, '');
+      if (!relative) return undefined;
+      for (const root of roots) {
+        const candidate = path.resolve(root, relative);
+        if (!isInside(root, candidate)) continue;
+        if (existsAt(candidate)) {
+          return {
+            targetPath: candidate,
+            exists: true,
+            displayPath: path.relative(root, candidate).replace(/\\/g, '/')
+          };
+        }
+      }
+      if (/^\/?spring\.ftl$/i.test(raw)) return undefined;
+      const root = roots[0];
+      const candidate = path.resolve(root, relative);
+      if (!isInside(root, candidate)) return undefined;
+      return {
+        targetPath: candidate,
+        exists: false,
+        displayPath: path.relative(root, candidate).replace(/\\/g, '/')
+      };
+    }
+
+    const candidate = path.resolve(path.dirname(filePath), raw);
+    if (!isAllowed(candidate)) return undefined;
+    const exists = existsAt(candidate);
+    if (!exists && /^spring\.ftl$/i.test(raw)) return undefined;
+    const root = roots.find(item => isInside(item, candidate));
+    return {
+      targetPath: candidate,
+      exists,
+      displayPath: root
+        ? path.relative(root, candidate).replace(/\\/g, '/')
+        : path.basename(candidate)
+    };
+  }
+
+  /** CodeLens targets for `#import` paths in a template document. */
+  getImportLenses(filePath: string, text: string): ImportLens[] {
+    const key = normalizePathKey(filePath);
+    const cached = this.importLensCache.get(key);
+    if (cached && cached.text === text) return cached.lenses;
+
+    const analysis = this.repository.getAnalysisFor(key, text);
+    const lenses: ImportLens[] = [];
+    for (const imp of analysis.imports) {
+      const target = this.resolveImportLensTarget(key, imp.path);
+      if (!target) continue;
+      lenses.push({
+        importPath: imp.path,
+        displayPath: target.displayPath,
+        targetPath: target.targetPath,
+        exists: target.exists,
+        start: imp.tagStart,
+        end: imp.tagEnd
+      });
+    }
+    if (this.importLensCache.size >= 64) this.importLensCache.clear();
+    this.importLensCache.set(key, { text, lenses });
+    return lenses;
   }
 
   /** CodeLens targets for views returned by controllers in a Java document. */

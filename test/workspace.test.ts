@@ -295,6 +295,54 @@ describe('WorkspaceIndex / Spring', () => {
     expect(ws.getCssClassesForTemplate(page).map(c => c.name)).toContain('btn-new');
   });
 
+  it('builds import CodeLens targets for existing and missing templates', () => {
+    write('pom.xml', POM);
+    write('src/main/resources/templates/fragments/ui.ftl', '<#macro badge/>');
+    const page = write('src/main/resources/templates/pages/page.ftl', [
+      '<#import "../fragments/ui.ftl" as ui>',
+      '<#import "../fragments/missing.ftl" as missing>',
+      '<#import "/fragments/ui.ftl" as absoluteExisting>',
+      '<#import "/fragments/new.ftl" as absoluteMissing>',
+      '<#import "/spring.ftl" as spring>',
+      '<#import "${dynamic}.ftl" as dynamic>',
+      '<#import "../../outside.ftl" as outside>'
+    ].join('\n'));
+    const text = fs.readFileSync(page, 'utf8');
+    const ws = new WorkspaceIndex(root, DEFAULT_CLIENT_SETTINGS);
+    const lenses = ws.getImportLenses(page, text);
+    expect(lenses.map(lens => lens.importPath)).toEqual([
+      '../fragments/ui.ftl',
+      '../fragments/missing.ftl',
+      '/fragments/ui.ftl',
+      '/fragments/new.ftl'
+    ]);
+    expect(lenses[0]).toMatchObject({
+      exists: true,
+      displayPath: 'fragments/ui.ftl',
+      targetPath: path.join(root, 'src/main/resources/templates/fragments/ui.ftl')
+    });
+    expect(lenses[1]).toMatchObject({
+      exists: false,
+      displayPath: 'fragments/missing.ftl',
+      targetPath: path.join(root, 'src/main/resources/templates/fragments/missing.ftl')
+    });
+    expect(lenses[2].exists).toBe(true);
+    expect(lenses[3]).toMatchObject({
+      exists: false,
+      displayPath: 'fragments/new.ftl',
+      targetPath: path.join(root, 'src/main/resources/templates/fragments/new.ftl')
+    });
+    expect(text.slice(lenses[0].start, lenses[0].end).startsWith('<#import')).toBe(true);
+
+    const created = write('src/main/resources/templates/fragments/missing.ftl', 'x');
+    ws.handleFileEvent(created, 'created');
+    expect(ws.getImportLenses(page, text).find(lens => lens.importPath === '../fragments/missing.ftl')?.exists).toBe(true);
+
+    fs.rmSync(created);
+    ws.handleFileEvent(created, 'deleted');
+    expect(ws.getImportLenses(page, text).find(lens => lens.importPath === '../fragments/missing.ftl')?.exists).toBe(false);
+  });
+
   it('builds controller view CodeLens targets for existing and missing templates', () => {
     setupBase();
     const controllerSource = CONTROLLER.replace(

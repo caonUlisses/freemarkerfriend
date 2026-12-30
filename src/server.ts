@@ -467,18 +467,31 @@ connection.onExecuteCommand(async (params) => {
 connection.onCodeLens((params) => {
   const doc = documents.get(params.textDocument.uri);
   const filePath = uriToPath(params.textDocument.uri);
-  if (!doc || !filePath || !/\.java$/i.test(filePath)) return [];
+  if (!doc || !filePath) return [];
   const ws = workspaceForPath(filePath);
   if (!ws) return [];
   const text = doc.getText();
-  return ws.getControllerViewLenses(filePath, text).map(lens => ({
+  if (/\.java$/i.test(filePath)) {
+    return ws.getControllerViewLenses(filePath, text).map(lens => ({
+      range: rangeAt(doc, { start: lens.start, end: lens.end }),
+      command: {
+        title: lens.exists
+          ? `Open view: ${lens.relativePath}`
+          : `Create view: ${lens.relativePath}`,
+        command: lens.exists ? 'freeMarkerFriend.openTemplate' : 'freeMarkerFriend.createView',
+        arguments: [lens.templatePath]
+      }
+    }));
+  }
+  if (!isTemplateDocument(doc, filePath)) return [];
+  return ws.getImportLenses(filePath, text).map(lens => ({
     range: rangeAt(doc, { start: lens.start, end: lens.end }),
     command: {
       title: lens.exists
-        ? `Open view: ${lens.relativePath}`
-        : `Create view: ${lens.relativePath}`,
+        ? `Open template: ${lens.displayPath}`
+        : `Create template: ${lens.displayPath}`,
       command: lens.exists ? 'freeMarkerFriend.openTemplate' : 'freeMarkerFriend.createView',
-      arguments: [lens.templatePath]
+      arguments: [lens.targetPath]
     }
   }));
 });

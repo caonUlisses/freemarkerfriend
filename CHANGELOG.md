@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0
+
+- Import CodeLens for `<#import>` directives: open the imported template (`Open template`) or create it when missing (`Create template`), for relative and root-relative imports, with automatic refresh when templates are created or deleted.
+
 ## 0.6.1
 
 - CSS class completion now follows local `@import` chains recursively from linked stylesheets, including relative and root-relative imports, with cycle protection and incremental updates when imported CSS files change.
