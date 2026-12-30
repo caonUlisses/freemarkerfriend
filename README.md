@@ -24,6 +24,7 @@ code --install-extension caonUlisses.freemarker-friend
 - **Formatting** for FreeMarker directives and nested HTML, with support for document and selection formatting.
 - **Extract macro** refactoring for selected blocks, with automatic parameters for loop and local variables.
 - **CSS class completion** in HTML `class` attributes from local stylesheets linked with `<link rel="stylesheet">`, including links declared inside layout macros.
+- **Spring route completion** in `<a href="...">` attributes from `@Controller` and `@RestController` mappings.
 - **Contextual autocomplete** for directives, built-ins, variables, macro parameters, namespaces and Java object properties.
 - **Macro imports**: `<#import "file.ftl" as alias>` / `[#import ...]` with path, alias and namespace member suggestions, including chained imports.
 - **Go to definition** (F12 / Ctrl+Click) for macro and function calls, their named arguments, namespace aliases and `#import` paths.
@@ -113,6 +114,7 @@ The action is not offered when the selection is empty, cuts through a FreeMarker
 | `object.` | inferred Java properties: getters, fields and record components |
 | `<#import "` / `[#import "` | workspace template paths and `/spring.ftl` |
 | `class="..."` / `class='...'` | CSS classes from local stylesheets linked in project templates |
+| `<a href="...">` | Spring MVC routes compatible with GET/HEAD |
 
 Loop variables also propagate types: if `users` is `List<User>`, `<#list users as user>` enables completion for `${user.` and `${user.address.` from the `User` class.
 
@@ -127,6 +129,20 @@ Inside HTML `class` attributes, the extension suggests classes from stylesheets 
 ```
 
 Root-relative paths such as `/css/app.css` are resolved against Spring Boot static directories (`src/main/resources/static`, `public`, `resources`, `META-INF/resources`). Local `@import` rules inside linked stylesheets are followed recursively (relative and root-relative paths, with cycle protection), and external or dynamic URLs are ignored. Changes to CSS files or template links are reflected automatically.
+
+### Spring route completion
+
+Inside the `href` attribute of an `<a>` tag, the extension suggests routes discovered from `@Controller` and `@RestController` classes in the project:
+
+```html
+<a href="|">Home</a>
+```
+
+- Combines class-level `@RequestMapping` prefixes with method-level `@GetMapping`, `@PostMapping`, `@PutMapping`, `@DeleteMapping`, `@PatchMapping` and `@RequestMapping` paths.
+- Supports `value =` / `path =`, arrays of paths, string constants and HTTP method filters.
+- For links, only GET/HEAD-compatible routes (or `@RequestMapping` without a fixed method) are suggested; POST-only and other methods are excluded.
+- Paths with variables such as `/products/{id}` are shown and sorted after static paths.
+- External URLs (`http://`, `https://`, `mailto:`), fragments (`#...`) and dynamic values with FreeMarker expressions are left untouched.
 
 ### Imports and macros
 

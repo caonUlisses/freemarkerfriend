@@ -61,6 +61,12 @@ export interface ControllerHandlerInfo {
   attributes: RawModelAttribute[];
 }
 
+export interface ControllerRouteInfo {
+  methodName: string;
+  paths: string[];
+  httpMethods: string[];
+}
+
 export interface JavaMethodInfo {
   name: string;
   returnType: string;
@@ -81,6 +87,7 @@ export interface JavaClassInfo {
   properties: PropertyInfo[];
   isController: boolean;
   handlers: ControllerHandlerInfo[];
+  routes: ControllerRouteInfo[];
 }
 
 export interface JavaFileInfo {
@@ -98,6 +105,16 @@ const MODIFIERS = new Set([
 const MAPPING_ANNOTATIONS = new Set([
   'RequestMapping', 'GetMapping', 'PostMapping', 'PutMapping', 'DeleteMapping', 'PatchMapping'
 ]);
+
+const MAPPING_HTTP_METHODS: Record<string, string> = {
+  GetMapping: 'GET',
+  PostMapping: 'POST',
+  PutMapping: 'PUT',
+  DeleteMapping: 'DELETE',
+  PatchMapping: 'PATCH'
+};
+
+const HTTP_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'TRACE']);
 
 const MODEL_TYPES = new Set(['Model', 'ModelMap', 'ExtendedModelMap', 'BindingAwareModelMap']);
 
@@ -361,6 +378,108 @@ interface MethodDraft {
   bodyClose: number;
 }
 
+function annotationStringValues(annotation: AnnotationInfo, constants: Map<string, string>): string[] {
+  if (!annotation.args.length) return [];
+  const groups = splitTopLevel(annotation.args, 0, annotation.args.length, false);
+  const values: string[] = [];
+  for (const group of groups) {
+    if (!group.length) continue;
+    let key = 'value';
+    let valueTokens = group;
+    if (group[0].type === 'ident' && group[1]?.value === '=') {
+      key = group[0].value;
+      valueTokens = group.slice(2);
+    }
+    if (key !== 'value' && key !== 'path') continue;
+    let current = '';
+    let building = false;
+    const flush = (): void => {
+      if (!building) return;
+      values.push(current);
+      current = '';
+      building = false;
+    };
+    for (const token of valueTokens) {
+      if (token.value === '+') continue;
+      if (token.value === ',') {
+        flush();
+        continue;
+      }
+      if (token.value === '{' || token.value === '}') continue;
+      if (token.type === 'string') {
+        current += token.value;
+        building = true;
+      } else if (token.type === 'ident' && constants.has(token.value)) {
+        current += constants.get(token.value) ?? '';
+        building = true;
+      }
+    }
+    flush();
+  }
+  return values;
+}
+
+function annotationHttpMethods(annotation: AnnotationInfo): string[] {
+  const fixed = MAPPING_HTTP_METHODS[annotation.name];
+  if (fixed) return [fixed];
+  if (!matchesAnnotation(annotation, 'RequestMapping') || !annotation.args.length) return [];
+  const groups = splitTopLevel(annotation.args, 0, annotation.args.length, false);
+  const methods = new Set<string>();
+  for (const group of groups) {
+    if (!group.length) continue;
+    if (group[0].type !== 'ident' || group[1]?.value !== '=' || group[0].value !== 'method') continue;
+    for (const token of group.slice(2)) {
+      if (token.type !== 'ident') continue;
+      const upper = token.value.toUpperCase();
+      if (HTTP_METHODS.has(upper)) methods.add(upper);
+    }
+  }
+  return [...methods];
+}
+
+function normalizeRoutePath(...parts: string[]): string {
+  const segments = parts
+    .flatMap(part => part.replace(/\\/g, '/').split('/'))
+    .filter(Boolean);
+  return `/${segments.join('/')}`;
+}
+
+function extractControllerRoutes(
+  classAnnotations: AnnotationInfo[],
+  methods: JavaMethodInfo[],
+  constants: Map<string, string>
+): ControllerRouteInfo[] {
+  const classMapping = classAnnotations.find(annotation => matchesAnnotation(annotation, 'RequestMapping'));
+  let basePaths = [''];
+  if (classMapping) {
+    const values = annotationStringValues(classMapping, constants);
+    if (values.length) basePaths = values;
+  }
+  const classMethods = classMapping ? annotationHttpMethods(classMapping) : [];
+  const routes: ControllerRouteInfo[] = [];
+
+  for (const method of methods) {
+    const mapping = method.annotations.find(annotation => MAPPING_ANNOTATIONS.has(annotation.name));
+    if (!mapping) continue;
+    let methodPaths = annotationStringValues(mapping, constants);
+    if (!methodPaths.length) methodPaths = [''];
+    const annotationMethods = annotationHttpMethods(mapping);
+    const httpMethods = annotationMethods.length ? annotationMethods : classMethods;
+
+    const paths: string[] = [];
+    for (const base of basePaths) {
+      for (const methodPath of methodPaths) {
+        const path = normalizeRoutePath(base, methodPath);
+        if (!paths.includes(path)) paths.push(path);
+      }
+    }
+    if (paths.length) {
+      routes.push({ methodName: method.name, paths, httpMethods });
+    }
+  }
+  return routes;
+}
+
 function parseTypeDecl(
   ctx: ClassBodyContext,
   name: string,
@@ -538,12 +657,17 @@ function parseTypeDecl(
     }
   }
 
-  if (!isController) return;
-
   const constants = new Map<string, string>();
   for (const field of classInfo.fields) {
     if (field.stringConstant !== undefined) constants.set(field.name, field.stringConstant);
   }
+
+  const isRestController = annotations.some(a => matchesAnnotation(a, 'RestController'));
+  if (isController || isRestController) {
+    classInfo.routes = extractControllerRoutes(annotations, classInfo.methods, constants);
+  }
+
+  if (!isController) return;
 
   const classAttributes: RawModelAttribute[] = [];
   for (const draft of drafts) {
@@ -881,7 +1005,8 @@ export function parseJavaFile(source: string, filePath = ''): JavaFileInfo {
       methods: [],
       properties: [],
       isController: false,
-      handlers: []
+      handlers: [],
+      routes: []
     };
     parseTypeDecl(
       { source, tokens, packageName: file.packageName, imports: file.imports, classInfo },

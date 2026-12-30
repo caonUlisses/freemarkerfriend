@@ -7,6 +7,7 @@ import { TemplateRepository, isTemplateFile } from '../core/repository';
 import { TemplateAnalysis, parseTemplate } from '../core/parser';
 import { SyntaxSettings, DEFAULT_SYNTAX_SETTINGS } from '../core/syntax';
 import { JavaFileInfo, parseJavaFile } from '../core/spring/java';
+import { SpringRouteInfo } from '../core/spring/routes';
 import { JavaTypeIndex } from '../core/spring/types';
 import {
   ModelAttribute,
@@ -266,6 +267,7 @@ export class WorkspaceIndex {
   bindingsByTemplate = new Map<string, ModelAttribute[]>();
   repository: TemplateRepository;
   private bindingsByProject = new Map<string, Map<string, ModelAttribute[]>>();
+  private routesByProject = new Map<string, SpringRouteInfo[]>();
   private lensCache = new Map<string, { text: string; lenses: ControllerViewLens[] }>();
   private importLensCache = new Map<string, { text: string; lenses: ImportLens[] }>();
   private styleRevision = 0;
@@ -437,13 +439,55 @@ export class WorkspaceIndex {
   private javaFilesByProject(): Map<string, JavaFileInfo[]> {
     const byProject = new Map<string, JavaFileInfo[]>();
     for (const [file, info] of this.javaFiles) {
-      const project = this.projectForPath(file);
-      if (!project) continue;
-      const list = byProject.get(project.root) ?? [];
+      const root = this.projectForPath(file)?.root ?? '';
+      const list = byProject.get(root) ?? [];
       list.push(info);
-      byProject.set(project.root, list);
+      byProject.set(root, list);
     }
     return byProject;
+  }
+
+  private buildRoutes(javaFiles: JavaFileInfo[]): SpringRouteInfo[] {
+    const routes: SpringRouteInfo[] = [];
+    for (const file of javaFiles) {
+      for (const cls of file.classes) {
+        for (const route of cls.routes) {
+          for (const routePath of route.paths) {
+            routes.push({
+              path: routePath,
+              httpMethods: route.httpMethods,
+              controllerFqn: cls.fqn,
+              methodName: route.methodName
+            });
+          }
+        }
+      }
+    }
+    return routes;
+  }
+
+  private updateProjectRoutes(
+    javaByProject: Map<string, JavaFileInfo[]>,
+    affectedProjectRoot?: string
+  ): void {
+    if (affectedProjectRoot === undefined) {
+      this.routesByProject.clear();
+      for (const [root, files] of javaByProject) {
+        this.routesByProject.set(root, this.buildRoutes(files));
+      }
+      return;
+    }
+    this.routesByProject.set(affectedProjectRoot, this.buildRoutes(javaByProject.get(affectedProjectRoot) ?? []));
+  }
+
+  private recomputeDerived(affectedProjectRoot?: string): void {
+    this.rebuildJavaTypes();
+    this.recomputeBindings(affectedProjectRoot);
+  }
+
+  getRoutesForTemplate(templatePath: string): SpringRouteInfo[] {
+    const project = this.projectForPath(templatePath);
+    return this.routesByProject.get(project?.root ?? '') ?? [];
   }
 
   private rebuildProjectBindings(
@@ -469,6 +513,7 @@ export class WorkspaceIndex {
   private recomputeBindings(affectedProjectRoot?: string): void {
     const knownTemplates = new Set(this.templates.keys());
     const javaByProject = this.javaFilesByProject();
+    this.updateProjectRoutes(javaByProject, affectedProjectRoot);
     const full = affectedProjectRoot === undefined;
 
     if (full) {
@@ -551,11 +596,6 @@ export class WorkspaceIndex {
       }
     }
     this.bindingsByTemplate = merged;
-  }
-
-  private recomputeDerived(affectedProjectRoot?: string): void {
-    this.rebuildJavaTypes();
-    this.recomputeBindings(affectedProjectRoot);
   }
 
   getModelAttributes(templatePath: string): ModelAttribute[] {
@@ -885,7 +925,7 @@ export class WorkspaceIndex {
       if (project) {
         this.recomputeDerived(project.root);
       } else {
-        this.rebuildJavaTypes();
+        this.recomputeDerived('');
       }
       return;
     }

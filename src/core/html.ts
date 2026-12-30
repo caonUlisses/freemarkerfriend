@@ -7,6 +7,18 @@ export interface HtmlClassContext {
   replaceEnd: number;
 }
 
+export interface HtmlAttributeContext {
+  tagName: string;
+  attributeName: string;
+  valueStart: number;
+  valueEnd: number;
+  value: string;
+  /** Start of the token being edited inside the attribute value. */
+  replaceStart: number;
+  /** End of the token being edited inside the attribute value. */
+  replaceEnd: number;
+}
+
 function parseHtmlAttributes(raw: string): Record<string, string> {
   const attributes: Record<string, string> = {};
   let i = 0;
@@ -102,12 +114,12 @@ function maskFtlConstructs(text: string, analysis: TemplateAnalysis): string {
   return chars.join('');
 }
 
-/** Returns the class token context when the cursor is inside an HTML class attribute value. */
-export function htmlClassContextAt(
+/** Returns the attribute/value context when the cursor is inside an HTML attribute value. */
+export function htmlAttributeContextAt(
   text: string,
   offset: number,
   analysis?: TemplateAnalysis
-): HtmlClassContext | undefined {
+): HtmlAttributeContext | undefined {
   const masked = analysis ? maskFtlConstructs(text, analysis) : text;
   let i = 0;
   while (i < masked.length && i <= offset) {
@@ -185,12 +197,20 @@ export function htmlClassContextAt(
           valueEnd = j;
         }
       }
-      if (attrName === 'class' && valueStart !== -1 && offset >= valueStart && offset <= valueEnd) {
+      if (valueStart !== -1 && offset >= valueStart && offset <= valueEnd) {
         let replaceStart = offset;
         while (replaceStart > valueStart && !/\s/.test(masked[replaceStart - 1])) replaceStart--;
         let replaceEnd = offset;
         while (replaceEnd < valueEnd && !/\s/.test(masked[replaceEnd])) replaceEnd++;
-        return { replaceStart, replaceEnd };
+        return {
+          tagName,
+          attributeName: attrName,
+          valueStart,
+          valueEnd,
+          value: text.slice(valueStart, valueEnd),
+          replaceStart,
+          replaceEnd
+        };
       }
     }
 
@@ -215,4 +235,15 @@ export function htmlClassContextAt(
     i = Math.max(i + 1, j);
   }
   return undefined;
+}
+
+/** Returns the class token context when the cursor is inside an HTML class attribute value. */
+export function htmlClassContextAt(
+  text: string,
+  offset: number,
+  analysis?: TemplateAnalysis
+): HtmlClassContext | undefined {
+  const context = htmlAttributeContextAt(text, offset, analysis);
+  if (!context || context.attributeName !== 'class') return undefined;
+  return { replaceStart: context.replaceStart, replaceEnd: context.replaceEnd };
 }

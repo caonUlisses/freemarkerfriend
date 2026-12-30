@@ -47,7 +47,8 @@ const COMPLETION_KIND: Record<CompletionKind, CompletionItemKind> = {
   keyword: CompletionItemKind.Keyword,
   snippet: CompletionItemKind.Snippet,
   constant: CompletionItemKind.Constant,
-  cssClass: CompletionItemKind.Value
+  cssClass: CompletionItemKind.Value,
+  route: CompletionItemKind.Reference
 };
 
 function sanitizeSettings(raw: unknown): ClientSettings {
@@ -252,7 +253,8 @@ connection.onCompletion((params): CompletionList => {
     javaTypes: ws.javaTypes,
     modelAttributesForTemplate: p => ws.getModelAttributes(p),
     springGlobals: p => ws.getSpringGlobals(p),
-    cssClassesForTemplate: p => ws.getCssClassesForTemplate(p)
+    cssClassesForTemplate: p => ws.getCssClassesForTemplate(p),
+    springRoutesForTemplate: p => ws.getRoutesForTemplate(p)
   });
 
   return {

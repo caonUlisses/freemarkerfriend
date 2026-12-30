@@ -341,6 +341,29 @@ export async function run(): Promise<void> {
     fs.rmSync(missingImportPath, { force: true });
   }
 
+  // Spring MVC route completion in anchor href attributes.
+  const routeCheckPath = path.join(root, 'src/main/resources/templates/route-check.ftl');
+  try {
+    const content = '<a href=""></a>\n';
+    fs.writeFileSync(routeCheckPath, content, 'utf8');
+    const routeDoc = await vscode.workspace.openTextDocument(routeCheckPath);
+    await vscode.window.showTextDocument(routeDoc);
+    const routeLabels = await completionLabels(routeDoc.uri, content, 'href="');
+    assert.ok(
+      routeLabels.includes('/users') &&
+        routeLabels.includes('/reports') &&
+        routeLabels.includes('/api/status'),
+      `route completion should contain /users, /reports and /api/status; received: ${routeLabels.slice(0, 12)}`
+    );
+    assert.ok(
+      !routeLabels.includes('/api/items'),
+      `route completion should exclude POST-only /api/items; received: ${routeLabels.slice(0, 12)}`
+    );
+    console.log('FRIEND: spring route completion ok', routeLabels.slice(0, 6).join(','));
+  } finally {
+    fs.rmSync(routeCheckPath, { force: true });
+  }
+
   // CSS class completion from stylesheet links (including the layout styles macro).
   const cssCheckPath = path.join(root, 'src/main/resources/templates/css-check.ftl');
   try {

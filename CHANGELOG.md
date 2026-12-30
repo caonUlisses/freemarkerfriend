@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0
+
+- Spring MVC route completion in `<a href="...">` attributes for `@Controller` and `@RestController` mappings, combining class and method paths (including arrays, string constants and HTTP method filters) and suggesting GET/HEAD-compatible routes.
+
 ## 0.7.0
 
 - Import CodeLens for `<#import>` directives: open the imported template (`Open template`) or create it when missing (`Create template`), for relative and root-relative imports, with automatic refresh when templates are created or deleted.

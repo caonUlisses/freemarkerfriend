@@ -1,6 +1,7 @@
 import { TemplateRepository, Namespace, NamespaceMember } from './repository';
 import { CssClassInfo } from './css';
-import { htmlClassContextAt } from './html';
+import { HtmlAttributeContext, htmlAttributeContextAt } from './html';
+import { SpringRouteInfo } from './spring/routes';
 import {
   BUILTINS,
   DIRECTIVE_CATALOG,
@@ -29,7 +30,8 @@ export type CompletionKind =
   | 'keyword'
   | 'snippet'
   | 'constant'
-  | 'cssClass';
+  | 'cssClass'
+  | 'route';
 
 export interface CompletionCandidate {
   label: string;
@@ -59,6 +61,8 @@ export interface CompletionOptions {
   springGlobals?: SpringGlobalVariable[] | ((templatePath: string) => SpringGlobalVariable[]);
   /** CSS classes available from linked stylesheets. */
   cssClassesForTemplate?: (templatePath: string) => CssClassInfo[];
+  /** Spring MVC routes available for links in the template. */
+  springRoutesForTemplate?: (templatePath: string) => SpringRouteInfo[];
 }
 
 class CompletionBuilder {
@@ -91,7 +95,7 @@ export function getCompletions(
   const { repository } = options;
   const analysis = repository.getAnalysisFor(filePath, text);
   const found = constructAt(analysis, offset);
-  if (!found) return completeCssClass(text, offset, filePath, analysis, options);
+  if (!found) return completeHtmlAttribute(text, offset, filePath, analysis, options);
   if (found.tag) return completeTag(analysis, found.tag, text, offset, filePath, options);
   if (found.interpolation) {
     return completeExpression(analysis, text, found.interpolation.exprStart, offset, filePath, options);
@@ -99,16 +103,30 @@ export function getCompletions(
   return [];
 }
 
-function completeCssClass(
+function completeHtmlAttribute(
   text: string,
   offset: number,
   filePath: string,
   analysis: TemplateAnalysis,
   options: CompletionOptions
 ): CompletionCandidate[] {
-  if (!options.cssClassesForTemplate) return [];
-  const context = htmlClassContextAt(text, offset, analysis);
+  const context = htmlAttributeContextAt(text, offset, analysis);
   if (!context) return [];
+  if (context.tagName === 'a' && context.attributeName === 'href') {
+    return completeSpringRoute(context, filePath, options);
+  }
+  if (context.attributeName === 'class') {
+    return completeCssClass(context, filePath, options);
+  }
+  return [];
+}
+
+function completeCssClass(
+  context: HtmlAttributeContext,
+  filePath: string,
+  options: CompletionOptions
+): CompletionCandidate[] {
+  if (!options.cssClassesForTemplate) return [];
   const builder = new CompletionBuilder();
   for (const cls of options.cssClassesForTemplate(filePath)) {
     const fileName = cls.filePath.split(/[\\/]/).pop() ?? cls.filePath;
@@ -120,6 +138,41 @@ function completeCssClass(
       detail: `CSS class · ${fileName}`,
       documentation: `CSS class \`${cls.name}\` from \`${cls.filePath}:${cls.line}\`.`,
       sortText: `1_${cls.name}`,
+      replaceStart: context.replaceStart,
+      replaceEnd: context.replaceEnd
+    });
+  }
+  return builder.items;
+}
+
+function completeSpringRoute(
+  context: HtmlAttributeContext,
+  filePath: string,
+  options: CompletionOptions
+): CompletionCandidate[] {
+  if (!options.springRoutesForTemplate) return [];
+  const value = context.value.trim();
+  if (value.startsWith('#') || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(value)) return [];
+  if (/\$\{|#\{|\[=|<\/?[#@]/.test(value)) return [];
+  if (value && !value.startsWith('/')) return [];
+
+  const builder = new CompletionBuilder();
+  for (const route of options.springRoutesForTemplate(filePath)) {
+    if (route.httpMethods.length &&
+        !route.httpMethods.some(method => method === 'GET' || method === 'HEAD')) {
+      continue;
+    }
+    const methodLabel = route.httpMethods.length ? route.httpMethods.join('|') : 'ANY';
+    const shortController = route.controllerFqn.split('.').pop() ?? route.controllerFqn;
+    const parameterized = /\{[^}]+\}/.test(route.path);
+    builder.add({
+      label: route.path,
+      kind: 'route',
+      insertText: route.path,
+      insertTextFormat: 'plain',
+      detail: `${methodLabel} · ${shortController}#${route.methodName}`,
+      documentation: `Spring MVC route \`${methodLabel} ${route.path}\` from \`${route.controllerFqn}#${route.methodName}\`.`,
+      sortText: `${parameterized ? '2' : '1'}_${route.path}`,
       replaceStart: context.replaceStart,
       replaceEnd: context.replaceEnd
     });
