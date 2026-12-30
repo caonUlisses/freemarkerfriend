@@ -2,12 +2,12 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { ClientSettings } from '../protocol';
 import { CssClassInfo, extractCssClasses, extractCssImports } from '../core/css';
-import { extractStylesheetHrefs } from '../core/html';
+import { extractStylesheetHrefs, findAnchorHrefs } from '../core/html';
 import { TemplateRepository, isTemplateFile } from '../core/repository';
 import { TemplateAnalysis, parseTemplate } from '../core/parser';
 import { SyntaxSettings, DEFAULT_SYNTAX_SETTINGS } from '../core/syntax';
 import { JavaFileInfo, parseJavaFile } from '../core/spring/java';
-import { SpringRouteInfo } from '../core/spring/routes';
+import { SpringRouteInfo, findSpringRouteForHref } from '../core/spring/routes';
 import { JavaTypeIndex } from '../core/spring/types';
 import {
   ModelAttribute,
@@ -68,6 +68,13 @@ export interface ImportLens {
   displayPath: string;
   targetPath: string;
   exists: boolean;
+  start: number;
+  end: number;
+}
+
+export interface RouteLinkLens {
+  href: string;
+  route: SpringRouteInfo;
   start: number;
   end: number;
 }
@@ -270,6 +277,7 @@ export class WorkspaceIndex {
   private routesByProject = new Map<string, SpringRouteInfo[]>();
   private lensCache = new Map<string, { text: string; lenses: ControllerViewLens[] }>();
   private importLensCache = new Map<string, { text: string; lenses: ImportLens[] }>();
+  private routeLensCache = new Map<string, { text: string; lenses: RouteLinkLens[] }>();
   private styleRevision = 0;
   private templateStylesheets = new Map<string, { text: string; hrefs: string[] }>();
   private cssFileCache = new Map<string, {
@@ -457,7 +465,10 @@ export class WorkspaceIndex {
               path: routePath,
               httpMethods: route.httpMethods,
               controllerFqn: cls.fqn,
-              methodName: route.methodName
+              methodName: route.methodName,
+              filePath: file.path,
+              line: route.methodLine,
+              character: route.methodCharacter
             });
           }
         }
@@ -470,6 +481,7 @@ export class WorkspaceIndex {
     javaByProject: Map<string, JavaFileInfo[]>,
     affectedProjectRoot?: string
   ): void {
+    this.routeLensCache.clear();
     if (affectedProjectRoot === undefined) {
       this.routesByProject.clear();
       for (const [root, files] of javaByProject) {
@@ -488,6 +500,32 @@ export class WorkspaceIndex {
   getRoutesForTemplate(templatePath: string): SpringRouteInfo[] {
     const project = this.projectForPath(templatePath);
     return this.routesByProject.get(project?.root ?? '') ?? [];
+  }
+
+  /** CodeLens targets linking `<a href>` values to their Spring controller methods. */
+  getRouteLinkLenses(filePath: string, text: string): RouteLinkLens[] {
+    const key = normalizePathKey(filePath);
+    const cached = this.routeLensCache.get(key);
+    if (cached && cached.text === text) return cached.lenses;
+
+    const analysis = this.repository.getAnalysisFor(key, text);
+    const routes = this.getRoutesForTemplate(key);
+    const lenses: RouteLinkLens[] = [];
+    if (routes.length) {
+      for (const anchor of findAnchorHrefs(text, analysis)) {
+        const route = findSpringRouteForHref(anchor.value, routes);
+        if (!route || !route.filePath) continue;
+        lenses.push({
+          href: anchor.value,
+          route,
+          start: anchor.tagStart,
+          end: anchor.tagEnd
+        });
+      }
+    }
+    if (this.routeLensCache.size >= 64) this.routeLensCache.clear();
+    this.routeLensCache.set(key, { text, lenses });
+    return lenses;
   }
 
   private rebuildProjectBindings(

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0
+
+- Route controller CodeLens on `<a href="...">` lines: matches static and parameterized Spring MVC GET/HEAD routes and opens the corresponding Java controller method at the mapped position.
+
 ## 0.8.0
 
 - Spring MVC route completion in `<a href="...">` attributes for `@Controller` and `@RestController` mappings, combining class and method paths (including arrays, string constants and HTTP method filters) and suggesting GET/HEAD-compatible routes.

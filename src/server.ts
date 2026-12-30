@@ -486,7 +486,7 @@ connection.onCodeLens((params) => {
     }));
   }
   if (!isTemplateDocument(doc, filePath)) return [];
-  return ws.getImportLenses(filePath, text).map(lens => ({
+  const importLenses = ws.getImportLenses(filePath, text).map(lens => ({
     range: rangeAt(doc, { start: lens.start, end: lens.end }),
     command: {
       title: lens.exists
@@ -496,6 +496,18 @@ connection.onCodeLens((params) => {
       arguments: [lens.targetPath]
     }
   }));
+  const routeLenses = ws.getRouteLinkLenses(filePath, text).map(lens => {
+    const shortController = lens.route.controllerFqn.split('.').pop() ?? lens.route.controllerFqn;
+    return {
+      range: rangeAt(doc, { start: lens.start, end: lens.end }),
+      command: {
+        title: `Open controller: ${shortController}#${lens.route.methodName}`,
+        command: 'freeMarkerFriend.openController',
+        arguments: [lens.route.filePath, lens.route.line, lens.route.character]
+      }
+    };
+  });
+  return [...importLenses, ...routeLenses];
 });
 
 try {

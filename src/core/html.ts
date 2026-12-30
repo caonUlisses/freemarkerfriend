@@ -247,3 +247,121 @@ export function htmlClassContextAt(
   if (!context || context.attributeName !== 'class') return undefined;
   return { replaceStart: context.replaceStart, replaceEnd: context.replaceEnd };
 }
+
+export interface HtmlAnchorHref {
+  tagStart: number;
+  tagEnd: number;
+  value: string;
+  valueStart: number;
+  valueEnd: number;
+}
+
+/** Finds all `<a href="...">` attributes with their source positions. */
+export function findAnchorHrefs(text: string, analysis?: TemplateAnalysis): HtmlAnchorHref[] {
+  const masked = analysis ? maskFtlConstructs(text, analysis) : text;
+  const anchors: HtmlAnchorHref[] = [];
+  let i = 0;
+  while (i < masked.length) {
+    if (masked.startsWith('<!--', i)) {
+      const end = masked.indexOf('-->', i + 4);
+      i = end === -1 ? masked.length : end + 3;
+      continue;
+    }
+    if (masked[i] !== '<') {
+      i++;
+      continue;
+    }
+    const next = masked[i + 1];
+    if (next === '!' || next === '?' || next === '/') {
+      const end = masked.indexOf('>', i + 2);
+      i = end === -1 ? masked.length : end + 1;
+      continue;
+    }
+    if (!/[A-Za-z]/.test(next ?? '')) {
+      i++;
+      continue;
+    }
+
+    const tagStart = i;
+    let j = i + 1;
+    while (j < masked.length && /[\w:-]/.test(masked[j])) j++;
+    const tagName = masked.slice(i + 1, j).toLowerCase();
+    let hrefStart = -1;
+    let hrefEnd = -1;
+    let selfClosing = false;
+    let tagClosed = false;
+
+    while (j < masked.length) {
+      while (j < masked.length && /\s/.test(masked[j])) j++;
+      if (j >= masked.length) break;
+      if (masked[j] === '>') {
+        j++;
+        tagClosed = true;
+        break;
+      }
+      if (masked[j] === '/' && masked[j + 1] === '>') {
+        j += 2;
+        selfClosing = true;
+        tagClosed = true;
+        break;
+      }
+      if (masked[j] === '/') {
+        j++;
+        continue;
+      }
+      const attrStart = j;
+      while (j < masked.length && !/[\s=/>]/.test(masked[j])) j++;
+      if (j === attrStart) {
+        j++;
+        continue;
+      }
+      const attrName = masked.slice(attrStart, j).toLowerCase();
+      while (j < masked.length && /\s/.test(masked[j])) j++;
+      let valueStart = -1;
+      let valueEnd = -1;
+      if (masked[j] === '=') {
+        j++;
+        while (j < masked.length && /\s/.test(masked[j])) j++;
+        if (masked[j] === '"' || masked[j] === "'") {
+          const quote = masked[j++];
+          valueStart = j;
+          while (j < masked.length && masked[j] !== quote) j++;
+          valueEnd = j;
+          if (j < masked.length) j++;
+        } else {
+          valueStart = j;
+          while (j < masked.length && !/[\s>]/.test(masked[j])) j++;
+          valueEnd = j;
+        }
+      }
+      if (attrName === 'href' && hrefStart === -1 && valueStart !== -1) {
+        hrefStart = valueStart;
+        hrefEnd = valueEnd;
+      }
+    }
+
+    if (tagClosed && tagName === 'a' && hrefStart !== -1) {
+      anchors.push({
+        tagStart,
+        tagEnd: j,
+        value: text.slice(hrefStart, hrefEnd),
+        valueStart: hrefStart,
+        valueEnd: hrefEnd
+      });
+    }
+
+    if (tagClosed && !selfClosing && (tagName === 'script' || tagName === 'style')) {
+      const close = new RegExp(`</\\s*${tagName}(?=[\\s>])`, 'i');
+      const match = close.exec(masked.slice(j));
+      if (match) {
+        const closeStart = j + match.index;
+        const gt = masked.indexOf('>', closeStart);
+        i = gt === -1 ? masked.length : gt + 1;
+        continue;
+      }
+    }
+
+    i = Math.max(i + 1, j);
+  }
+  return anchors;
+}

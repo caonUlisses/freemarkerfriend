@@ -298,6 +298,54 @@ public class User {
     ]);
   });
 
+  it('returns controller route code lenses for anchor hrefs', async () => {
+    write('pom.xml', `<project><dependencies><dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-freemarker</artifactId></dependency></dependencies></project>`);
+    const controller = write('src/main/java/com/example/web/ProductController.java', `package com.example.web;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.*;
+@Controller
+@RequestMapping("/products")
+public class ProductController {
+  @GetMapping
+  public String list() { return "products/list"; }
+
+  @GetMapping("/item/{id}")
+  public String show() { return "products/show"; }
+
+  @PostMapping("/save")
+  public String save() { return "products/save"; }
+}`);
+    const page = write('src/main/resources/templates/page.ftl', [
+      '<a href="/products">Products</a>',
+      '<a href="/products/item/42">Detail</a>',
+      '<a href="/products/save">Save</a>',
+      '<a href="https://example.com/products">External</a>'
+    ].join('\n'));
+    await startServer();
+    const text = fs.readFileSync(page, 'utf8');
+    const uri = pathToFileURL(page).href;
+    await connection.sendNotification('textDocument/didOpen', {
+      textDocument: { uri, languageId: 'ftl', version: 1, text }
+    });
+    const lenses: any = await connection.sendRequest('textDocument/codeLens', {
+      textDocument: { uri }
+    });
+    expect(lenses).toHaveLength(2);
+
+    const listLens = lenses.find((lens: any) => lens.command.title === 'Open controller: ProductController#list');
+    expect(listLens.command.command).toBe('freeMarkerFriend.openController');
+    expect(listLens.command.arguments[0]).toBe(controller);
+    const controllerLines = fs.readFileSync(controller, 'utf8').split('\n');
+    expect(controllerLines[listLens.command.arguments[1]]).toContain('list(');
+    expect(controllerLines[listLens.command.arguments[1]].slice(listLens.command.arguments[2])).toMatch(/^list/);
+    expect(text.split('\n')[listLens.range.start.line]).toBe('<a href="/products">Products</a>');
+
+    const showLens = lenses.find((lens: any) => lens.command.title === 'Open controller: ProductController#show');
+    expect(showLens).toBeDefined();
+    expect(controllerLines[showLens.command.arguments[1]]).toContain('show(');
+    expect(text.split('\n')[showLens.range.start.line]).toBe('<a href="/products/item/42">Detail</a>');
+  });
+
   it('returns controller view code lenses on return lines', async () => {
     write('pom.xml', `<project><dependencies><dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-freemarker</artifactId></dependency></dependencies></project>`);
     const controller = write('src/main/java/com/example/web/UsersController.java', `package com.example.web;

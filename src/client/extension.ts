@@ -39,6 +39,25 @@ async function openTemplate(templatePath: string): Promise<void> {
   }
 }
 
+async function openController(
+  controllerPath?: unknown,
+  lineArg?: unknown,
+  characterArg?: unknown
+): Promise<void> {
+  if (typeof controllerPath !== 'string' || !controllerPath) return;
+  const line = typeof lineArg === 'number' && lineArg >= 0 ? Math.floor(lineArg) : 0;
+  const character = typeof characterArg === 'number' && characterArg >= 0 ? Math.floor(characterArg) : 0;
+  try {
+    const document = await vscode.workspace.openTextDocument(vscode.Uri.file(controllerPath));
+    const position = new vscode.Position(line, character);
+    await vscode.window.showTextDocument(document, {
+      selection: new vscode.Range(position, position)
+    });
+  } catch (error) {
+    void vscode.window.showErrorMessage(`FreeMarkerFriend: could not open controller: ${String(error)}`);
+  }
+}
+
 function normalizeRange(value: unknown): {
   start: { line: number; character: number };
   end: { line: number; character: number };
@@ -170,6 +189,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push(
     vscode.commands.registerCommand('freeMarkerFriend.enableEmmet', enableEmmet),
     vscode.commands.registerCommand('freeMarkerFriend.openTemplate', openTemplate),
+    vscode.commands.registerCommand('freeMarkerFriend.openController', openController),
     vscode.commands.registerCommand('freeMarkerFriend.createView', createView),
     vscode.commands.registerCommand('freeMarkerFriend.extractMacro', extractMacro)
   );

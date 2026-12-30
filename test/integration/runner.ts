@@ -364,6 +364,60 @@ export async function run(): Promise<void> {
     fs.rmSync(routeCheckPath, { force: true });
   }
 
+  // Route controller CodeLens: open the matching controller method.
+  const routeLinkPath = path.join(root, 'src/main/resources/templates/route-link-check.ftl');
+  const usersControllerFile = path.join(root, 'src/main/java/com/example/demo/web/UsersController.java');
+  const apiControllerFile = path.join(root, 'src/main/java/com/example/demo/web/ApiController.java');
+  try {
+    const content = [
+      '<a href="/users">Users</a>',
+      '<a href="/api/status">Status</a>',
+      '<a href="/api/items">Create</a>',
+      ''
+    ].join('\n');
+    fs.writeFileSync(routeLinkPath, content, 'utf8');
+    const routeDoc = await vscode.workspace.openTextDocument(routeLinkPath);
+    await vscode.window.showTextDocument(routeDoc);
+    const usersLens = (await codeLensesFor(routeDoc.uri, 'Open controller: UsersController#list'))
+      .find(lens => lens.command?.command === 'freeMarkerFriend.openController');
+    assert.ok(usersLens?.command, 'controller route CodeLens not found for /users');
+    const usersLine = routeDoc.getText().split('\n')[usersLens!.range.start.line];
+    assert.ok(usersLine.includes('<a href="/users">'), `route lens should be on the anchor line; line: ${usersLine}`);
+    await vscode.commands.executeCommand(
+      usersLens!.command.command,
+      ...(usersLens!.command.arguments ?? [])
+    );
+    await sleep(300);
+    const usersEditor = vscode.window.activeTextEditor;
+    assert.strictEqual(usersEditor?.document.uri.fsPath, usersControllerFile, 'route lens should open UsersController.java');
+    const usersCursorLine = usersEditor!.selection.active.line;
+    assert.ok(
+      usersEditor!.document.getText().split('\n')[usersCursorLine].includes('list('),
+      'route lens should place the cursor on the list method'
+    );
+    console.log('FRIEND: route controller code lens ok');
+
+    await vscode.window.showTextDocument(routeDoc);
+    const apiLens = (await codeLensesFor(routeDoc.uri, 'Open controller: ApiController#status'))
+      .find(lens => lens.command?.command === 'freeMarkerFriend.openController');
+    assert.ok(apiLens?.command, 'controller route CodeLens not found for /api/status');
+    await vscode.commands.executeCommand(
+      apiLens!.command.command,
+      ...(apiLens!.command.arguments ?? [])
+    );
+    await sleep(300);
+    const apiEditor = vscode.window.activeTextEditor;
+    assert.strictEqual(apiEditor?.document.uri.fsPath, apiControllerFile, 'route lens should open ApiController.java');
+    const apiCursorLine = apiEditor!.selection.active.line;
+    assert.ok(
+      apiEditor!.document.getText().split('\n')[apiCursorLine].includes('status('),
+      'route lens should place the cursor on the status method'
+    );
+    console.log('FRIEND: rest controller route code lens ok');
+  } finally {
+    fs.rmSync(routeLinkPath, { force: true });
+  }
+
   // CSS class completion from stylesheet links (including the layout styles macro).
   const cssCheckPath = path.join(root, 'src/main/resources/templates/css-check.ftl');
   try {

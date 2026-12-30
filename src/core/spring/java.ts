@@ -65,6 +65,9 @@ export interface ControllerRouteInfo {
   methodName: string;
   paths: string[];
   httpMethods: string[];
+  /** 0-based source position of the mapped method name. */
+  methodLine: number;
+  methodCharacter: number;
 }
 
 export interface JavaMethodInfo {
@@ -73,6 +76,9 @@ export interface JavaMethodInfo {
   params: ParamInfo[];
   annotations: AnnotationInfo[];
   hasBody: boolean;
+  /** 0-based source position of the method name (when parsed for routes). */
+  nameLine?: number;
+  nameCharacter?: number;
 }
 
 export interface JavaClassInfo {
@@ -444,6 +450,19 @@ function normalizeRoutePath(...parts: string[]): string {
   return `/${segments.join('/')}`;
 }
 
+function lineCharacterAt(source: string, offset: number): { line: number; character: number } {
+  const bounded = Math.max(0, Math.min(offset, source.length));
+  let line = 0;
+  let lineStart = 0;
+  for (let i = 0; i < bounded; i++) {
+    if (source.charCodeAt(i) === 10) {
+      line++;
+      lineStart = i + 1;
+    }
+  }
+  return { line, character: bounded - lineStart };
+}
+
 function extractControllerRoutes(
   classAnnotations: AnnotationInfo[],
   methods: JavaMethodInfo[],
@@ -474,7 +493,13 @@ function extractControllerRoutes(
       }
     }
     if (paths.length) {
-      routes.push({ methodName: method.name, paths, httpMethods });
+      routes.push({
+        methodName: method.name,
+        paths,
+        httpMethods,
+        methodLine: method.nameLine ?? 0,
+        methodCharacter: method.nameCharacter ?? 0
+      });
     }
   }
   return routes;
@@ -590,6 +615,11 @@ function parseTypeDecl(
         annotations: anns,
         hasBody: bodyStart !== -1
       };
+      if (anns.some(annotation => MAPPING_ANNOTATIONS.has(annotation.name))) {
+        const position = lineCharacterAt(source, nameTok.start);
+        info.nameLine = position.line;
+        info.nameCharacter = position.character;
+      }
       classInfo.methods.push(info);
       if (bodyStart !== -1) {
         drafts.push({ info, annotations: anns, bodyOpen: bodyStart, bodyClose: bodyEnd });

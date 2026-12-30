@@ -5,11 +5,11 @@ import * as path from 'node:path';
 import { parseJavaFile } from '../src/core/spring/java';
 import { TemplateRepository } from '../src/core/repository';
 import { getCompletions } from '../src/core/completion';
-import { htmlAttributeContextAt } from '../src/core/html';
+import { findAnchorHrefs, htmlAttributeContextAt } from '../src/core/html';
 import { parseTemplate } from '../src/core/parser';
 import { WorkspaceIndex } from '../src/server/workspace';
 import { DEFAULT_CLIENT_SETTINGS } from '../src/protocol';
-import { SpringRouteInfo } from '../src/core/spring/routes';
+import { SpringRouteInfo, findSpringRouteForHref } from '../src/core/spring/routes';
 
 const CONTROLLER = `package com.example.web;
 import org.springframework.stereotype.Controller;
@@ -67,8 +67,8 @@ describe('Spring route extraction', () => {
     const cls = parseJavaFile(REST_CONTROLLER).classes[0];
     expect(cls.handlers).toEqual([]);
     expect(cls.routes).toEqual([
-      { methodName: 'ping', paths: ['/rest/ping'], httpMethods: ['GET'] },
-      { methodName: 'create', paths: ['/rest/items'], httpMethods: ['POST'] }
+      { methodName: 'ping', paths: ['/rest/ping'], httpMethods: ['GET'], methodLine: 6, methodCharacter: 16 },
+      { methodName: 'create', paths: ['/rest/items'], httpMethods: ['POST'], methodLine: 9, methodCharacter: 16 }
     ]);
   });
 
@@ -100,6 +100,94 @@ describe('Spring route extraction', () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it('builds anchor route link lenses pointing to controller methods', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fmfriend-route-links-'));
+    try {
+      const write = (rel: string, content: string) => {
+        const file = path.join(root, rel);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, content, 'utf8');
+        return file;
+      };
+      write('pom.xml', `<project><dependencies><dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-freemarker</artifactId></dependency></dependencies></project>`);
+      const controllerSource = `package com.example.web;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.*;
+@Controller
+@RequestMapping("/products")
+public class ProductController {
+  @GetMapping
+  public String list() { return "products/list"; }
+
+  @GetMapping("/item/{id}")
+  public String show() { return "products/show"; }
+
+  @PostMapping("/save")
+  public String save() { return "products/save"; }
+}`;
+      const controller = write('src/main/java/com/example/web/ProductController.java', controllerSource);
+      const template = write('src/main/resources/templates/page.ftl', [
+        '<a href="/products">Products</a>',
+        '<a href="/products/item/42?tab=info#top">Detail</a>',
+        '<a href="/products/save">Save</a>',
+        '<a href="https://example.com/products">External</a>',
+        '<a href="${base}/products">Dynamic</a>'
+      ].join('\n'));
+
+      const ws = new WorkspaceIndex(root, DEFAULT_CLIENT_SETTINGS);
+      const text = fs.readFileSync(template, 'utf8');
+      let lenses = ws.getRouteLinkLenses(template, text);
+      expect(lenses.map(lens => lens.href)).toEqual(['/products', '/products/item/42?tab=info#top']);
+      expect(lenses.map(lens => lens.route.methodName)).toEqual(['list', 'show']);
+      expect(lenses[0].route.filePath).toBe(controller);
+      const controllerLines = fs.readFileSync(controller, 'utf8').split('\n');
+      expect(controllerLines[lenses[0].route.line]).toContain('list(');
+      expect(controllerLines[lenses[1].route.line]).toContain('show(');
+
+      const originalListLine = lenses[0].route.line;
+      fs.writeFileSync(controller, `\n${controllerSource}`, 'utf8');
+      ws.handleFileEvent(controller, 'changed');
+      lenses = ws.getRouteLinkLenses(template, text);
+      expect(lenses[0].route.line).toBe(originalListLine + 1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('Spring route matching for anchors', () => {
+  const routes: SpringRouteInfo[] = [
+    { path: '/products', httpMethods: ['GET'], controllerFqn: 'com.example.ProductController', methodName: 'list', filePath: '/ws/ProductController.java', line: 1, character: 2 },
+    { path: '/products/item/{id}', httpMethods: ['GET'], controllerFqn: 'com.example.ProductController', methodName: 'show', filePath: '/ws/ProductController.java', line: 2, character: 2 },
+    { path: '/products/save', httpMethods: ['POST'], controllerFqn: 'com.example.ProductController', methodName: 'save', filePath: '/ws/ProductController.java', line: 3, character: 2 }
+  ];
+
+  it('matches exact and parameterized routes, strips query/hash and ignores unsafe hrefs', () => {
+    expect(findSpringRouteForHref('/products', routes)?.methodName).toBe('list');
+    expect(findSpringRouteForHref('/products/item/42?tab=1#top', routes)?.methodName).toBe('show');
+    expect(findSpringRouteForHref('/products/save', routes)).toBeUndefined();
+    expect(findSpringRouteForHref('https://example.com/products', routes)).toBeUndefined();
+    expect(findSpringRouteForHref('/products/${id}', routes)).toBeUndefined();
+    expect(findSpringRouteForHref('products', routes)).toBeUndefined();
+  });
+
+  it('finds anchor hrefs with attributes in any order and ignores comments/other tags', () => {
+    const text = [
+      '<a class="x" href="/products">A</a>',
+      "<a href='/products/42'>B</a>",
+      '<div href="/products"></div>',
+      '<!-- <a href="/ignored">X</a> -->',
+      '<a href="https://example.com">External</a>'
+    ].join('\n');
+    const anchors = findAnchorHrefs(text, parseTemplate(text));
+    expect(anchors.map(anchor => anchor.value)).toEqual([
+      '/products',
+      '/products/42',
+      'https://example.com'
+    ]);
+    expect(text.slice(anchors[0].tagStart, anchors[0].tagEnd)).toContain('<a class="x" href="/products">');
+  });
 });
 
 function attributeContextAt(marked: string) {
@@ -111,10 +199,10 @@ function attributeContextAt(marked: string) {
 describe('anchor href completion', () => {
   const ROOT = '/ws/templates';
   const routes: SpringRouteInfo[] = [
-    { path: '/home', httpMethods: ['GET'], controllerFqn: 'com.example.HomeController', methodName: 'home' },
-    { path: '/products', httpMethods: [], controllerFqn: 'com.example.ProductController', methodName: 'list' },
-    { path: '/products/{id}', httpMethods: ['GET'], controllerFqn: 'com.example.ProductController', methodName: 'show' },
-    { path: '/products/save', httpMethods: ['POST'], controllerFqn: 'com.example.ProductController', methodName: 'save' }
+    { path: '/home', httpMethods: ['GET'], controllerFqn: 'com.example.HomeController', methodName: 'home', filePath: '/ws/HomeController.java', line: 1, character: 2 },
+    { path: '/products', httpMethods: [], controllerFqn: 'com.example.ProductController', methodName: 'list', filePath: '/ws/ProductController.java', line: 1, character: 2 },
+    { path: '/products/{id}', httpMethods: ['GET'], controllerFqn: 'com.example.ProductController', methodName: 'show', filePath: '/ws/ProductController.java', line: 2, character: 2 },
+    { path: '/products/save', httpMethods: ['POST'], controllerFqn: 'com.example.ProductController', methodName: 'save', filePath: '/ws/ProductController.java', line: 3, character: 2 }
   ];
 
   function complete(marked: string) {

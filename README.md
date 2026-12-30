@@ -25,6 +25,7 @@ code --install-extension caonUlisses.freemarker-friend
 - **Extract macro** refactoring for selected blocks, with automatic parameters for loop and local variables.
 - **CSS class completion** in HTML `class` attributes from local stylesheets linked with `<link rel="stylesheet">`, including links declared inside layout macros.
 - **Spring route completion** in `<a href="...">` attributes from `@Controller` and `@RestController` mappings.
+- **Route controller CodeLens** on `<a href="...">` lines to open the matching controller method.
 - **Contextual autocomplete** for directives, built-ins, variables, macro parameters, namespaces and Java object properties.
 - **Macro imports**: `<#import "file.ftl" as alias>` / `[#import ...]` with path, alias and namespace member suggestions, including chained imports.
 - **Go to definition** (F12 / Ctrl+Click) for macro and function calls, their named arguments, namespace aliases and `#import` paths.
@@ -143,6 +144,15 @@ Inside the `href` attribute of an `<a>` tag, the extension suggests routes disco
 - For links, only GET/HEAD-compatible routes (or `@RequestMapping` without a fixed method) are suggested; POST-only and other methods are excluded.
 - Paths with variables such as `/products/{id}` are shown and sorted after static paths.
 - External URLs (`http://`, `https://`, `mailto:`), fragments (`#...`) and dynamic values with FreeMarker expressions are left untouched.
+
+Static `<a href="...">` values that match a GET/HEAD-compatible route also show a clickable CodeLens above the anchor line:
+
+```html
+Open controller: ProductController#list
+<a href="/products">Products</a>
+```
+
+Parameterized routes are matched as well (`/products/42` → `/products/{id}`), ignoring query strings and fragments for the match. Clicking the lens opens the Java controller at the mapped method; exterior links, dynamic hrefs and POST-only routes do not show a lens.
 
 ### Imports and macros
 
